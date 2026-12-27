@@ -97,6 +97,22 @@ export function project(p: Projection, x: number, y: number): Point {
 	return [evaluate(p.lng), evaluate(p.lat)];
 }
 
+/** The reverse of project(). The projection is almost linear, so a few corrections are enough. */
+export function unproject(p: Projection, lng: number, lat: number): Point {
+	const [, a, b] = p.lng;
+	const [, c, d] = p.lat;
+	const determinant = a * d - b * c;
+	let [x, y] = p.center;
+	for (let i = 0; i < 5; i++) {
+		const [currentLng, currentLat] = project(p, x, y);
+		const dLng = lng - currentLng;
+		const dLat = lat - currentLat;
+		x += ((d * dLng - b * dLat) / determinant) * 1000;
+		y += ((a * dLat - c * dLng) / determinant) * 1000;
+	}
+	return [x, y];
+}
+
 export function encodePath(points: number[][], closed: boolean): Path {
 	const out: Path = [];
 	let px = 0;

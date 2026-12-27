@@ -1,18 +1,22 @@
-import { Map as MapLibre, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import { LngLat, Map as MapLibre, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
+import { keepNear, minZoom, viewOf } from './camera.ts';
 import { keepUpdated, loadVenue } from './data.ts';
-import { decodePath, project, type Category, type Location, type Point, type Venue } from './format.ts';
+import { CATEGORIES, decodePath, project, type Category, type Location, type Point, type Venue } from './format.ts';
 import { collection, iconId, labelFeatures, mainLevel, shapeFeatures } from './geo.ts';
 import icons from './icons.json';
 import { prepareOffline } from './offline.ts';
 import { createSearch } from './search.ts';
-import { buildStyle, loadBasemapSources } from './style.ts';
+import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
+import { patternImage } from './patterns.ts';
 import { createPicker } from './picker.ts';
 import { applyToPage, resolveMode, savedChoice, type Scheme } from './themes.ts';
 
 setWorkerUrl(workerUrl);
+
+const MAX_ZOOM = 23;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const query = $<HTMLInputElement>('query');
@@ -42,6 +46,16 @@ function prepare(venue: Venue) {
 		labels: labelFeatures(venue),
 		search: createSearch(venue.locations),
 	};
+}
+
+/** Draws the pattern of every category. Most schemes have none, then the images are empty. */
+function drawPatterns(map: MapLibre, { map: { patterns } }: Scheme): void {
+	for (const category of CATEGORIES) {
+		const image = patternImage(patterns?.[category]);
+		const id = `pattern/${category}`;
+		if (map.hasImage(id)) map.updateImage(id, image);
+		else map.addImage(id, image, { pixelRatio: 2 });
+	}
 }
 
 async function drawIcons(map: MapLibre, venue: Venue, { map: colors }: Scheme): Promise<void> {
@@ -80,13 +94,22 @@ async function start(): Promise<void> {
 
 	const lngLat = (x: number, y: number) => project(data.venue.projection, x, y);
 
+	const screenSize = () => ({ width: $('map').clientWidth, height: $('map').clientHeight });
+	const lowestZoom = () => minZoom(data.venue.initialBounds, data.venue.projection, screenSize());
+
 	const map = new MapLibre({
 		container: 'map',
 		style: buildStyle(scheme, basemap),
 		center: lngLat(...data.venue.projection.center),
 		zoom: 16,
 		bearing: data.venue.projection.bearing,
-		maxZoom: 23,
+		minZoom: lowestZoom(),
+		maxZoom: MAX_ZOOM,
+		// MapLibre's own bounding box ignores the rotation of the map.
+		transformConstrain: ({ lng, lat }, zoom) => ({
+			center: new LngLat(...keepNear([lng, lat], data.venue.initialBounds, data.venue.projection)),
+			zoom: Math.min(MAX_ZOOM, Math.max(lowestZoom(), zoom)),
+		}),
 		attributionControl: {
 			// The hall outlines also come from OpenStreetMap, which the base map already credits.
 			customAttribution: [
@@ -98,38 +121,16 @@ async function start(): Promise<void> {
 	});
 	map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
 
-	/** Fits points on the local grid. The panel covers the left side on wide screens and the top on phones. */
 	function fit(points: Point[], animate = true): void {
-		// MapLibre's fitBounds fits a north-aligned box, which is far too big on a rotated map.
-		const turn = ((map.getBearing() - data.venue.projection.bearing) * Math.PI) / 180;
-		const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-		const us = points.map(([x, y]) => x * cos - y * sin);
-		const vs = points.map(([x, y]) => x * sin + y * cos);
-		const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
-		const extent = (values: number[]) => Math.max(1, Math.max(...values) - Math.min(...values));
-		const [u, v] = [middle(us), middle(vs)];
-		const center = lngLat(u * cos + v * sin, v * cos - u * sin);
-
-		const wide = window.innerWidth > 800;
-		const padding = wide
-			? { left: 400, right: 80, top: 40, bottom: 50 }
-			: { left: 20, right: 64, top: 76, bottom: 50 };
-		const { clientWidth, clientHeight } = map.getContainer();
-		const pixelsPerMetre = Math.min(
-			(clientWidth - padding.left - padding.right) / extent(us),
-			(clientHeight - padding.top - padding.bottom) / extent(vs),
-		);
-		const metresPerPixel = (40_075_017 * Math.cos((center[1] * Math.PI) / 180)) / 512; // at zoom 0
-		const zoom = Math.min(20, Math.log2(Math.max(pixelsPerMetre, 0.01) * metresPerPixel));
-		const offset: Point = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
+		const { center, zoom, offset } = viewOf(points, data.venue.projection, map.getBearing(), screenSize());
 		map.easeTo({ center, zoom, offset, duration: animate ? 700 : 0 });
 	}
-
-	const [[x0, y0], [x1, y1]] = data.venue.initialBounds;
-	fit([[x0, y0], [x1, y1]], false);
+	map.on('resize', () => map.setMinZoom(lowestZoom()));
+	fit(data.venue.initialBounds, false);
 
 	// Not "load", which waits for all tiles and never comes while the tile server cannot be reached.
 	await map.once('style.load');
+	drawPatterns(map, scheme);
 	await drawIcons(map, data.venue, scheme);
 
 	const onLevel = (features: GeoJSON.Feature[]) => features.filter((f) => f.properties!.level === level);
@@ -243,6 +244,7 @@ async function start(): Promise<void> {
 				map.setPaintProperty(layer.id, property as Parameters<MapLibre['setPaintProperty']>[1], value, { validate: false });
 			}
 		}
+		drawPatterns(map, next);
 		await drawIcons(map, data.venue, next);
 	}
 	createPicker($('colours'), (theme, mode) => {
@@ -255,6 +257,11 @@ async function start(): Promise<void> {
 		// Labels win over areas, and areas over the rooms around them.
 		const hit = [labelLayers, ['areas'], ['rooms']]
 			.flatMap((layers) => map.queryRenderedFeatures(event.point, { layers }))
+			.filter((f) => {
+				if (f.geometry.type !== 'Point' || isTextVisible(f.properties.tier, map.getZoom())) return true;
+				// Only the symbol can be clicked, not the place that is kept free for its text.
+				return map.project(f.geometry.coordinates as Point).dist(event.point) < 14;
+			})
 			.map((f) => data.byId.get(f.properties.id))
 			.find((l) => l !== undefined);
 		select(hit, false);

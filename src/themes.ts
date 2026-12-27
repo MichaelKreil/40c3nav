@@ -1,5 +1,6 @@
 import type { OsmOptions } from '@versatiles/style';
 import { CATEGORIES, type Category } from './format.ts';
+import type { Pattern } from './patterns.ts';
 
 export type Mode = 'light' | 'dark';
 
@@ -25,6 +26,8 @@ export interface Scheme {
 		iconInk: string;
 		selected: string;
 		categories: Record<Category, { fill: string; icon: string }>;
+		/** Drawn over the fill, for schemes with too few colours. */
+		patterns?: Record<Category, Pattern>;
 	};
 	ui: { surface: string; ink: string; muted: string; line: string; hover: string; accent: string; onAccent: string };
 }
@@ -86,6 +89,30 @@ function monochrome(hue: number, saturation: number, fill: [number, number], ico
 function faded(mode: Mode, color: string, amount: number): Scheme['basemap'] {
 	return { theme: mode === 'dark' ? 'gray-dark' : 'gray', recolor: { saturate: -1, blend: { color, amount } } };
 }
+
+/** Eight rows of eight dots for each category, from quiet to eye-catching. */
+const DITHER: Record<Category, number[]> = {
+	team: [0x80, 0, 0, 0, 0x08, 0, 0, 0],
+	quiet: [0, 0x22, 0, 0, 0, 0x22, 0, 0],
+	assembly: [0x88, 0, 0x22, 0, 0x88, 0, 0x22, 0],
+	transit: [0xff, 0, 0, 0, 0xff, 0, 0, 0],
+	toilet: [0xff, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80],
+	project: [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80],
+	service: [0x88, 0x44, 0x22, 0x11, 0x88, 0x44, 0x22, 0x11],
+	food: [0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88, 0x88],
+	sessions: [0x10, 0x38, 0x10, 0, 0x01, 0x83, 0x01, 0],
+	help: [0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81],
+	social: [0x11, 0x22, 0x44, 0x88, 0x11, 0x22, 0x44, 0x88],
+	stage: [0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55],
+	medical: [0x18, 0x18, 0x18, 0xff, 0xff, 0x18, 0x18, 0x18],
+};
+const dithered = (ink: (c: Category) => string) =>
+	Object.fromEntries(CATEGORIES.map((c) => [c, { rows: DITHER[c], ink: ink(c) }])) as Record<Category, Pattern>;
+
+const [BLACK, WHITE, CYAN, MAGENTA] = ['#000000', '#ffffff', '#55ffff', '#ff55ff'];
+/** CGA palette 1 has only four colours, so the categories share them. */
+const CGA_MAGENTA: Category[] = ['stage', 'social', 'help', 'medical', 'project'];
+const cgaInk = (c: Category) => (CGA_MAGENTA.includes(c) ? MAGENTA : CYAN);
 
 const TERMINAL = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
 
@@ -184,26 +211,49 @@ export const themes: Theme[] = [
 		},
 	},
 	{
-		id: 'c64', name: 'C64', font: TERMINAL,
+		id: 'bw', name: 'Black & white',
 		light: {
-			basemap: faded('light', '#dcdaf8', 0.65),
+			basemap: faded('light', WHITE, 0.75),
 			map: {
-				ground: '#d8d6f6', hall: '#eceafe', wall: '#40318d', room: '#f5f4ff', roomLine: '#a9a2e0',
-				area: '#e4e1fc', areaLine: '#a9a2e0', obstacle: '#c3bdf0', obstacleLine: '#9d95da', column: '#6a5dc0',
-				hole: '#c9c5ef', stairs: '#8a80d0', text: '#1f1552', halo: '#f5f4ff', icon: '#40318d', iconInk: '#ffffff',
-				selected: '#883932', categories: colorful([70, 82], [55, 34]),
+				ground: WHITE, hall: WHITE, wall: BLACK, room: WHITE, roomLine: BLACK, area: WHITE, areaLine: BLACK,
+				obstacle: WHITE, obstacleLine: BLACK, column: BLACK, hole: WHITE, stairs: BLACK, text: BLACK, halo: WHITE,
+				icon: BLACK, iconInk: WHITE, selected: BLACK,
+				categories: perCategory(() => ({ fill: WHITE, icon: BLACK })), patterns: dithered(() => BLACK),
 			},
-			ui: { surface: '#f5f4ff', ink: '#1f1552', muted: '#544a92', line: '#b9b3e8', hover: '#dedafb', accent: '#40318d', onAccent: '#ffffff' },
+			ui: { surface: WHITE, ink: BLACK, muted: BLACK, line: BLACK, hover: '#dddddd', accent: BLACK, onAccent: WHITE },
 		},
 		dark: {
-			basemap: faded('dark', '#2b2068', 0.8),
+			basemap: faded('dark', BLACK, 0.75),
 			map: {
-				ground: '#2b2068', hall: '#352879', wall: '#9f94f0', room: '#3b2e85', roomLine: '#6a5dc0',
-				area: '#43368f', areaLine: '#6a5dc0', obstacle: '#5648a8', obstacleLine: '#7468c8', column: '#9f94f0',
-				hole: '#251b5c', stairs: '#8175d6', text: '#f4f2ff', halo: '#251b5c', icon: '#b8afff', iconInk: '#1f1552',
-				selected: '#edf171', categories: colorful([60, 28], [75, 76]),
+				ground: BLACK, hall: BLACK, wall: WHITE, room: BLACK, roomLine: WHITE, area: BLACK, areaLine: WHITE,
+				obstacle: BLACK, obstacleLine: WHITE, column: WHITE, hole: BLACK, stairs: WHITE, text: WHITE, halo: BLACK,
+				icon: WHITE, iconInk: BLACK, selected: WHITE,
+				categories: perCategory(() => ({ fill: BLACK, icon: WHITE })), patterns: dithered(() => WHITE),
 			},
-			ui: { surface: '#352879', ink: '#f4f2ff', muted: '#c0b8ff', line: '#6a5dc0', hover: '#4a3c9c', accent: '#b8afff', onAccent: '#1f1552' },
+			ui: { surface: BLACK, ink: WHITE, muted: WHITE, line: WHITE, hover: '#333333', accent: WHITE, onAccent: BLACK },
+		},
+	},
+	{
+		id: 'cga', name: 'CGA', font: TERMINAL,
+		light: {
+			basemap: faded('light', WHITE, 0.75),
+			map: {
+				ground: WHITE, hall: WHITE, wall: BLACK, room: WHITE, roomLine: BLACK, area: WHITE, areaLine: BLACK,
+				obstacle: WHITE, obstacleLine: BLACK, column: BLACK, hole: CYAN, stairs: BLACK, text: BLACK, halo: WHITE,
+				icon: WHITE, iconInk: BLACK, selected: MAGENTA,
+				categories: perCategory((c) => ({ fill: WHITE, icon: cgaInk(c) })), patterns: dithered(cgaInk),
+			},
+			ui: { surface: WHITE, ink: BLACK, muted: BLACK, line: BLACK, hover: CYAN, accent: BLACK, onAccent: CYAN },
+		},
+		dark: {
+			basemap: faded('dark', BLACK, 0.75),
+			map: {
+				ground: BLACK, hall: BLACK, wall: CYAN, room: BLACK, roomLine: CYAN, area: BLACK, areaLine: CYAN,
+				obstacle: BLACK, obstacleLine: WHITE, column: WHITE, hole: BLACK, stairs: WHITE, text: WHITE, halo: BLACK,
+				icon: WHITE, iconInk: BLACK, selected: MAGENTA,
+				categories: perCategory((c) => ({ fill: BLACK, icon: cgaInk(c) })), patterns: dithered(cgaInk),
+			},
+			ui: { surface: BLACK, ink: WHITE, muted: CYAN, line: CYAN, hover: '#333333', accent: MAGENTA, onAccent: BLACK },
 		},
 	},
 ];

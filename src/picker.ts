@@ -1,19 +1,27 @@
+import type { Category } from './format.ts';
+import { patternPath } from './patterns.ts';
 import { onSystemChange, resolveMode, savedChoice, saveChoice, themes, type Mode, type Scheme, type Theme } from './themes.ts';
 
 const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 1.5v3.5M12 19v3.5M1.5 12H5M19 12h3.5M4.6 4.6 7 7M17 17l2.4 2.4M19.4 4.6 17 7M7 17l-2.4 2.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11z" fill="currentColor"/></svg>';
 
 /** A tiny map in the colours of the scheme. Contains no text from outside. */
-function preview({ map: c }: Scheme): string {
-	const { stage, social, assembly, toilet } = c.categories;
+function preview({ map: c }: Scheme, id: string): string {
+	const box = (category: Category, x: number, y: number, width: number, height: number) => {
+		const at = `x="${x}" y="${y}" width="${width}" height="${height}"`;
+		const pattern = c.patterns?.[category];
+		const fill = `<rect ${at} fill="${c.categories[category].fill}"/>`;
+		if (!pattern) return fill;
+		return `${fill}<pattern id="${id}-${category}" width="8" height="8" patternUnits="userSpaceOnUse"><path d="${patternPath(pattern)}" fill="${pattern.ink}"/></pattern><rect ${at} fill="url(#${id}-${category})"/>`;
+	};
 	return `<svg viewBox="0 0 84 44" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
 		<rect width="84" height="44" fill="${c.ground}"/>
 		<rect x="9" y="7" width="66" height="30" fill="${c.room}" stroke="${c.wall}" stroke-width="2"/>
-		<rect x="10" y="8" width="22" height="28" fill="${stage.fill}"/>
-		<rect x="36" y="11" width="15" height="10" fill="${social.fill}"/>
-		<rect x="36" y="25" width="15" height="9" fill="${toilet.fill}"/>
-		<rect x="55" y="11" width="16" height="23" fill="${assembly.fill}"/>
-		<circle cx="21" cy="22" r="5" fill="${stage.icon}"/>
+		${box('stage', 10, 8, 22, 28)}
+		${box('social', 36, 11, 15, 10)}
+		${box('toilet', 36, 25, 15, 9)}
+		${box('assembly', 55, 11, 16, 23)}
+		<circle cx="21" cy="22" r="5" fill="${c.categories.stage.icon}"/>
 		<path d="M57 17h12M57 22h9" stroke="${c.text}" stroke-width="2.5"/>
 	</svg>`;
 }
@@ -35,7 +43,7 @@ export function createPicker(root: HTMLElement, onPick: (theme: Theme, mode: Mod
 		for (const mode of ['light', 'dark'] as const) {
 			const cell = document.createElement('button');
 			cell.type = 'button';
-			cell.innerHTML = preview(theme[mode]);
+			cell.innerHTML = preview(theme[mode], `${theme.id}-${mode}`);
 			cell.setAttribute('aria-label', `${theme.name}, ${mode}`);
 			cell.onclick = () => {
 				choice.theme = theme;
