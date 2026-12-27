@@ -26,6 +26,7 @@ const MAX_ZOOM = 23;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const query = $<HTMLInputElement>('query');
+const clear = $('clear');
 const results = $('results');
 const card = $('card');
 const message = $('message');
@@ -277,20 +278,28 @@ async function start(): Promise<void> {
 		);
 		if (query.value.trim() && !found.length) results.append(element('li', 'Nothing found.', { className: 'empty' }));
 		results.hidden = !query.value.trim();
+		clear.hidden = !query.value;
 		card.hidden = !results.hidden || (!selected && !trip);
 	}
-	function choose(l: Location): void {
+	function clearSearch(): void {
 		query.value = '';
-		query.blur();
 		drawResults();
+	}
+	function choose(l: Location): void {
+		clearSearch();
+		query.blur();
 		if (trip && !trip.from) showRoute(stopAtLocation(data.venue, l), trip.to);
 		else select(l, true);
 	}
 	query.oninput = drawResults;
 	query.onkeydown = (event) => {
-		if (event.key !== 'Escape') return;
-		query.value = '';
-		drawResults();
+		if (event.key === 'Escape') clearSearch();
+	};
+	clear.onclick = () => {
+		clearSearch();
+		// On a touch screen, the keyboard would stay and cover the map.
+		if (matchMedia('(pointer: fine)').matches) query.focus();
+		else query.blur();
 	};
 	$<HTMLFormElement>('search').onsubmit = (event) => {
 		event.preventDefault();

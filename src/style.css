@@ -23,9 +23,16 @@ button, input { font: inherit; color: inherit; }
 	pointer-events: none;
 }
 #panel > * { pointer-events: auto; background: var(--surface); border-radius: 10px; box-shadow: 0 1px 6px #0004; }
-#search { margin: 0; flex: none; }
+#search { margin: 0; flex: none; position: relative; }
 #query { width: 100%; height: 46px; padding: 0 14px; border: 0; border-radius: 10px; background: none; font-size: 16px; }
 #query:placeholder-shown { text-overflow: ellipsis; }
+#query:not(:placeholder-shown) { padding-right: 46px; }
+/* Safari and Chrome bring their own on computers, but not on phones. */
+#query::-webkit-search-cancel-button { display: none; }
+/* The button is larger than the visible circle, so that it is easy to hit. */
+#clear { position: absolute; right: 1px; top: 1px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+#clear span { width: 22px; height: 22px; border-radius: 11px; background: var(--muted); color: var(--surface); font: 700 17px/21px system-ui, sans-serif; }
+#clear:hover span { background: var(--ink); }
 #results { margin: 0; padding: 4px; list-style: none; overflow-y: auto; min-height: 0; }
 #results button {
 	display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px;

@@ -20,6 +20,21 @@ test('search ranks titles and real toilets first', () => {
 	assert.equal(ids('halle')[0], 3);
 });
 
+test('search prefers typed accents and starts of words, and lists rooms without a name last', () => {
+	const find = createSearch([
+		place(1, 'Space 357'), place(2, 'Hackerspace'), place(3, 'spargel overflow'), place(4, 'Komona x Späti Sessions Area'),
+		place(5, 'barebox'), place(6, 'DDoS Bar'), place(7, 'Space 405', { icon: 'wc' }), place(8, 'WC'), place(9, 'Embargo'),
+	]);
+	const names = (query: string) => find(query).map((l) => l.id);
+	assert.equal(names('spä')[0], 4);
+	assert.equal(names('spa\u0308')[0], 4, 'accents can be typed as separate characters');
+	assert.deepEqual(names('spa'), [3, 4, 2, 1, 7]);
+	assert.deepEqual(names('spati'), [4]);
+	assert.deepEqual(names('bar'), [6, 5, 9], 'whole words, then starts of words, then the rest');
+	assert.equal(names('space 357')[0], 1, 'but they can be found by their number');
+	assert.deepEqual(names('wc').sort(), [7, 8], 'a toilet without a name is still a toilet');
+});
+
 test('search ignores case and accents, and leaves out hidden places', () => {
 	assert.deepEqual(ids('CAFE grossen'), [5]);
 	assert.deepEqual(ids('secret'), []);
