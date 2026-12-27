@@ -2,7 +2,7 @@
  * Downloads the map from the c3nav API into data/. Does nothing if the map has not changed.
  * Set C3NAV_API_KEY to use a personal key instead of guest access.
  */
-import { access as exists, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const API = process.env.C3NAV_API ?? 'https://40c3.c3nav.de/api/v2';
 const KEY = process.env.C3NAV_API_KEY ?? 'anonymous';
@@ -38,26 +38,7 @@ async function inParallel<T, R>(items: T[], run: (item: T) => Promise<R>): Promi
 	return results;
 }
 
-/** The outer walls of the halls come from OpenStreetMap. They hardly ever change, so one download is enough. */
-const HALLS = new URL('halls.json', DATA);
-async function fetchHalls(): Promise<void> {
-	const query = `[out:json][timeout:30];
-		way["building"]["name"~"^([AB][1-7]|Eingang Ost)$"](53.5585,9.968,53.5650,9.986);
-		out geom;`;
-	const response = await fetch('https://overpass-api.de/api/interpreter', {
-		method: 'POST',
-		headers: { 'User-Agent': 'venue-map' },
-		body: new URLSearchParams({ data: query }),
-		signal: AbortSignal.timeout(40_000),
-	});
-	if (!response.ok) throw new Error(`Overpass: HTTP ${response.status}`);
-	const { elements } = await response.json();
-	if (!elements?.length) throw new Error('Overpass returned no halls.');
-	await writeFile(HALLS, JSON.stringify(elements));
-	console.log(`Downloaded the outlines of ${elements.length} halls.`);
-}
 await mkdir(DATA, { recursive: true });
-if (!(await exists(HALLS).then(() => true, () => false))) await fetchHalls();
 
 const update = (await get('updates/fetch/')).last_map_update as string;
 const access = KEY === 'anonymous' ? 'guest' : 'key';

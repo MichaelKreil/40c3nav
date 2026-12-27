@@ -17,7 +17,8 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 
 | Step | File | Result |
 | --- | --- | --- |
-| Download | `scripts/fetch.ts` | API responses and hall outlines in `data/` |
+| Download | `scripts/fetch.ts` | API responses in `data/` |
+| Halls | `scripts/halls.ts` | `scripts/halls.json`: outer walls from OpenStreetMap, renewed by hand with `npm run halls` |
 | Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences |
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
@@ -45,7 +46,7 @@ and publishes again if c3nav reports a change. In the settings of the repository
 
 ## Licence and credits
 
-The code is under the [MIT licence](LICENSE). It does not cover the map data and the icons:
+The code is under the [MIT licence](LICENSE). It does not cover the map data (including `scripts/halls.json`) and the icons:
 
 Venue data: c3nav. Street map and hall outlines: © OpenStreetMap contributors (ODbL). Tiles, fonts and base style:
 VersaTiles. Icons: Material Symbols by Google (Apache 2.0).

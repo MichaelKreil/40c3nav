@@ -167,7 +167,7 @@ function hallShapes(): Shape[] {
 		const point = details.get(s.id)?.point;
 		return point ? [{ level: levels.find((l) => l.id === s.level)?.on_top_of ?? s.level, point: [point[1], point[2]] }] : [];
 	});
-	return read('halls').flatMap((hall: any): Shape[] => {
+	return JSON.parse(readFileSync(new URL('halls.json', import.meta.url), 'utf8')).flatMap((hall: any): Shape[] => {
 		const ring: Point[] = hall.geometry.map((p: any) => toLocal(p.lon, p.lat));
 		const hallLevels = new Set(used.filter((u) => inside(u.point, ring)).map((u) => u.level));
 		return [...hallLevels].map((level) => [level, [encodePath(ring, true)], 0]);

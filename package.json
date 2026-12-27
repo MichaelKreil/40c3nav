@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "fetch": "node scripts/fetch.ts",
+    "halls": "node scripts/halls.ts",
     "pack": "node scripts/pack.ts",
     "icons": "node scripts/icons.ts",
     "data": "npm run fetch && npm run pack && npm run icons",
