@@ -21,8 +21,6 @@ packs it into one small file and draws it with MapLibre. After the first visit, 
 - **Every place is visible.** The symbols of all assemblies are always shown and grow with the map. Only names make way for
   each other.
 - **Seven themes,** each in light and dark: from high contrast to CGA, and one that looks like c3nav.
-- **Private.** There are no cookies, accounts or statistics. Apart from the page itself, only the street map is loaded,
-  from [VersaTiles](https://versatiles.org).
 
 c3nav is still the better choice for exact walls and doors, for routes without stairs, for changes of the last hour, and for
 finding your own position. This map would not exist without its data.
