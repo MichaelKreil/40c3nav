@@ -235,12 +235,10 @@ async function start(): Promise<void> {
 		const close = element('button', '×', { type: 'button', className: 'close' });
 		close.setAttribute('aria-label', 'Close');
 		close.onclick = () => select(undefined, false);
-		const official = element('a', 'Open in c3nav', { target: '_blank', rel: 'noopener' });
-		official.href = `https://40c3.c3nav.de/l/${encodeURIComponent(selected.slug ?? selected.id)}/`;
 		const directions = element('button', 'Directions', {
 			type: 'button', className: 'primary', onclick: () => askForStart(stopAtLocation(data.venue, place)),
 		});
-		const link = element('p', '', { className: 'actions' }, directions, official);
+		const link = element('p', '', { className: 'actions' }, directions);
 		card.append(close, element('h2', selected.en), element('span', selected.subtitle, { className: 'subtitle' }), link);
 	}
 
