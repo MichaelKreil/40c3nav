@@ -7,10 +7,12 @@ which `scripts/paths.ts` could collect with c3nav's route options.
 
 ## Inner walls and doors
 
-Neither source may be used without permission:
+None of these sources may be used without permission:
 
 - **c3nav** has the exact data, but gives it only to accounts with access to the base map data. With such a key in
   `C3NAV_API_KEY`, `npm run data` would use the real room outlines. Doors would still have to be added.
+- **c3nav's map images** show the walls and doors, but tracing them would rebuild the data that guests do not get. They are
+  only used to find mistakes (`npm run compare`).
 - **Hamburg Messe** publishes a ground plan of every hall and floor as a vector PDF
   (<https://www.hamburg-messe.de/locations/downloads>). Every plan says that it may not be copied or passed on without
   approval by Hamburg Messe und Congress GmbH.

@@ -3,6 +3,30 @@
 An unofficial vector map of the 40C3 venue. It takes the data from the public [c3nav](https://40c3.c3nav.de/) API,
 packs it into one small file and draws it with MapLibre. After the first visit, it also works offline.
 
+**Open the map: <https://michaelkreil.github.io/40c3nav/>**
+
+## What it adds to c3nav
+
+- **Vector map instead of images.** It stays sharp at every zoom level, can be turned and tilted, and moves smoothly. The
+  whole venue with all floors is one file of about 150 KB.
+- **Works offline,** including search, directions and talks. On phones it can be added to the home screen like an app.
+- **Directions without a server.** Routes are calculated in the browser and lead across the open floor of the halls. Tap a
+  place or any spot on the map to start there.
+- **Talks and sessions.** The cards of lecture halls, stages and many other places show what is on now and what comes next,
+  with links to the schedule.
+- **Search that sorts by distance.** "Toilet" lists the nearest ones first, from your pin, the selected place or the middle
+  of the map. Words like "WC", "Klo" and "bathroom" all work, and accents are optional.
+- **Pins.** Press long on the map, or click with the right mouse button, to mark a position. It can be shared
+  ("You can find me here"), and be the start or the destination of a route. The position is only in the link.
+- **Every place is visible.** The symbols of all assemblies are always shown and grow with the map. Only names make way for
+  each other.
+- **Seven themes,** each in light and dark: from high contrast to CGA, and one that looks like c3nav.
+- **Private.** There are no cookies, accounts or statistics. Apart from the page itself, only the street map is loaded,
+  from [VersaTiles](https://versatiles.org).
+
+c3nav is still the better choice for exact walls and doors, for routes without stairs, for changes of the last hour, and for
+finding your own position. This map would not exist without its data.
+
 ## Run it
 
 ```sh
@@ -25,6 +49,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
 | Link preview | `scripts/preview-image.ts` | `public/preview.png`: a picture of the map, renewed by hand with `npm run preview-image` |
+| Compare | `scripts/tiles.ts`, `tools/compare/` | An internal page that shows differences to c3nav's images, see below |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
 
 - **Format:** described in `src/format.ts`. Raise its number after an incompatible change.
@@ -44,6 +69,12 @@ Offline use needs the production version: `npm run build && npx vite preview`.
   route search (`scripts/paths.ts`), whose answers `scripts/network.ts` joins.
 
 The line is dotted where the exact way to a place is not known. Travel times assume 1 m/s, like c3nav.
+
+## Comparing with c3nav
+
+`npm run compare` downloads c3nav's map images (about 1 MB) and opens a page that puts them next to our map, with a slider,
+the differences in colour, and a list of the largest ones. It shows mistakes in our data and in the c3nav theme. The page and
+the images are not published. Walls and doors must not be traced from the images, see [ROADMAP.md](ROADMAP.md).
 
 ## On the home screen
 
