@@ -1,5 +1,10 @@
 :root {
 	--gap: 12px;
+	/* Distance of the controls from the edges. iPhones need more space for the clock, the camera and the home indicator. */
+	--top: max(var(--gap), env(safe-area-inset-top, 0px));
+	--right: max(var(--gap), env(safe-area-inset-right, 0px));
+	--bottom: max(var(--gap), env(safe-area-inset-bottom, 0px));
+	--left: max(var(--gap), env(safe-area-inset-left, 0px));
 	font: 15px/1.4 var(--font, system-ui, sans-serif);
 	color: var(--ink);
 }
@@ -11,9 +16,9 @@ button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 
 #panel {
-	position: absolute; z-index: 2; top: var(--gap); left: var(--gap);
-	width: min(360px, calc(100vw - 2 * var(--gap)));
-	max-height: calc(100dvh - 2 * var(--gap));
+	position: absolute; z-index: 2; top: var(--top); left: var(--left);
+	width: min(360px, calc(100vw - var(--left) - var(--right)));
+	max-height: calc(100dvh - var(--top) - var(--bottom));
 	display: flex; flex-direction: column; gap: 8px;
 	pointer-events: none;
 }
@@ -31,7 +36,7 @@ button, input { font: inherit; color: inherit; }
 
 #card { padding: 14px; overflow-y: auto; min-height: 0; }
 #card h2 { margin: 0 32px 2px 0; font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
-#card .close { float: right; width: 32px; height: 32px; margin: -6px -6px 0 0; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+#panel .close { float: right; width: 32px; height: 32px; margin: -6px -6px 0 0; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
 #card a { color: var(--accent); }
 #card p { margin: 10px 0 0; }
 #card .actions { display: flex; align-items: center; gap: 16px; }
@@ -51,6 +56,10 @@ button, input { font: inherit; color: inherit; }
 #card .talks ul { margin: 0; padding: 0; list-style: none; }
 #card .talks li { display: flex; gap: 10px; padding: 5px 0; overflow-wrap: anywhere; }
 #card .talks time { flex: none; font-variant-numeric: tabular-nums; }
+#hint { padding: 14px; }
+#hint p { margin: 4px 0 0; }
+/* One thing at a time */
+#results:not([hidden]) ~ #hint, #card:not([hidden]) ~ #hint { display: none; }
 
 /* On the map, where a route changes floors */
 .floor {
@@ -60,7 +69,7 @@ button, input { font: inherit; color: inherit; }
 .floor.next { z-index: 1; background: var(--accent); color: var(--onAccent); border-color: var(--surface); }
 
 #levels {
-	position: absolute; z-index: 1; right: var(--gap); top: 50%; transform: translateY(-50%);
+	position: absolute; z-index: 1; right: var(--right); top: 50%; transform: translateY(-50%);
 	display: flex; flex-direction: column-reverse;
 	background: var(--surface); border-radius: 10px; box-shadow: 0 1px 6px #0004; overflow: hidden;
 }
@@ -70,17 +79,17 @@ button, input { font: inherit; color: inherit; }
 #levels button:focus-visible { outline-offset: -3px; }
 
 #message {
-	position: absolute; z-index: 3; left: 50%; bottom: 40px; transform: translateX(-50%);
+	position: absolute; z-index: 3; left: 50%; bottom: calc(28px + var(--bottom)); transform: translateX(-50%);
 	margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--surface); max-width: 90vw;
 }
 #status {
-	position: absolute; z-index: 1; left: var(--gap); bottom: var(--gap); margin: 0; padding: 4px 10px;
+	position: absolute; z-index: 1; left: var(--left); bottom: var(--bottom); margin: 0; padding: 4px 10px;
 	background: var(--surface); color: var(--muted); border-radius: 8px; box-shadow: 0 1px 6px #0004; font-size: 13px;
 }
 
 #status a { color: inherit; }
 
-#colours { position: absolute; z-index: 3; top: var(--gap); right: var(--gap); }
+#colours { position: absolute; z-index: 3; top: var(--top); right: var(--right); }
 #colours svg { display: block; }
 #colours-button {
 	display: grid; place-items: center; width: 46px; height: 46px; margin-left: auto; border: 0; border-radius: 10px;
@@ -89,7 +98,7 @@ button, input { font: inherit; color: inherit; }
 #colours-button:hover { background: var(--hover); }
 #colours-button svg { width: 24px; }
 #colours-menu {
-	margin-top: 8px; padding: 12px; max-width: calc(100vw - 2 * var(--gap)); max-height: calc(100dvh - 90px); overflow-y: auto;
+	margin-top: 8px; padding: 12px; max-width: calc(100vw - var(--left) - var(--right)); max-height: calc(100dvh - 66px - var(--top) - var(--bottom)); overflow-y: auto;
 	background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px #0006;
 }
 #colours .grid { display: grid; grid-template-columns: auto 88px 88px; gap: 8px; align-items: center; }
@@ -103,6 +112,7 @@ button, input { font: inherit; color: inherit; }
 #colours .auto input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 
 /* MapLibre's own controls */
+.maplibregl-ctrl-bottom-right { right: env(safe-area-inset-right, 0px) !important; bottom: env(safe-area-inset-bottom, 0px) !important; }
 .maplibregl-ctrl-group { background: var(--surface) !important; }
 .maplibregl-ctrl-group button + button { border-color: var(--line) !important; }
 :root[style*='dark'] .maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1); }
@@ -110,7 +120,11 @@ button, input { font: inherit; color: inherit; }
 .maplibregl-ctrl-attrib a { color: inherit !important; }
 
 @media (max-width: 600px) {
-	#panel { max-height: 55dvh; width: calc(100vw - 2 * var(--gap) - 54px); }
-	#status { bottom: 48px; }
-	#levels { top: 72px; transform: none; }
+	#panel { max-height: 55dvh; width: calc(100vw - var(--left) - var(--right) - 54px); }
+	#status { bottom: calc(48px + env(safe-area-inset-bottom, 0px)); }
+	#levels { top: calc(60px + var(--top)); transform: none; }
+}
+/* Phones in landscape: too low for all controls on top of each other */
+@media (max-height: 480px) and (min-width: 601px) {
+	#levels { top: var(--top); right: calc(54px + var(--right)); transform: none; }
 }

@@ -10,6 +10,7 @@
     "paths": "node scripts/paths.ts",
     "pack": "node scripts/pack.ts",
     "icons": "node scripts/icons.ts",
+    "app-icon": "node scripts/app-icon.ts",
     "data": "npm run fetch && npm run talks && npm run pack && npm run icons",
     "dev": "vite",
     "check": "tsc --noEmit",

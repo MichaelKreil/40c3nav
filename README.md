@@ -23,6 +23,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences |
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
+| App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
 
 - **Format:** described in `src/format.ts`. Raise its number after an incompatible change.
@@ -42,6 +43,12 @@ Offline use needs the production version: `npm run build && npx vite preview`.
   route search (`scripts/paths.ts`), whose answers `scripts/network.ts` joins.
 
 The line is dotted where the exact way to a place is not known. Travel times assume 1 m/s, like c3nav.
+
+## On the home screen
+
+Safari on iPhones never hides its bars completely. Added to the home screen, the map opens like an app, without them.
+`public/manifest.webmanifest` describes this app, and `src/install.ts` explains the steps to visitors with an iPhone. The app
+does not share its storage with Safari, so it needs a connection when it is opened for the first time.
 
 ## Updates
 

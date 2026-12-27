@@ -303,6 +303,8 @@ export function applyToPage(theme: Theme, mode: Mode): void {
 	const scheme = theme[mode];
 	for (const [name, color] of Object.entries(scheme.ui)) root.style.setProperty(`--${name}`, color);
 	root.style.setProperty('--ground', scheme.map.ground);
+	// The colour behind the clock, if the map was opened from the home screen.
+	document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scheme.map.ground);
 	root.style.setProperty('--font', theme.font ?? 'system-ui, sans-serif');
 	root.style.colorScheme = mode;
 }

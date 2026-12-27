@@ -9,6 +9,7 @@ import { element } from './dom.ts';
 import { CATEGORIES, decodePath, project, unproject, type Category, type Location, type Point, type Venue } from './format.ts';
 import { collection, iconId, labelFeatures, mainLevel, shapeFeatures } from './geo.ts';
 import icons from './icons.json';
+import { showInstallHint } from './install.ts';
 import { prepareOffline } from './offline.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch } from './search.ts';
@@ -348,6 +349,7 @@ async function start(): Promise<void> {
 	drawStatus();
 	openHash();
 	showMessage('');
+	showInstallHint($('panel'));
 
 	keepUpdated(loaded, async (venue) => {
 		data = prepare(venue);
