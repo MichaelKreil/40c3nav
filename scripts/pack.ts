@@ -1,10 +1,13 @@
 /** Turns the downloaded API responses in data/ into one compact file for the browser. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
-import { encodePath, type Category, type Location, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
+import { decodePath, encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
+import { inside } from '../src/geometry.ts';
+import { shortcuts, type Network } from './network.ts';
 import { exactInverse, fitProjection } from './projection.ts';
 
-const read = (name: string) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
+const parse = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+const read = (name: string) => parse(`../data/${name}.json`);
 
 const meta = read('meta');
 const settings = read('settings');
@@ -117,6 +120,7 @@ function location(item: any, type: Location['type']): Location {
 		label: item.label_override && item.label_override !== en ? item.label_override : undefined,
 		tier: tierOf(item, category),
 		point,
+		room: item.space ?? undefined,
 		search: item.add_search && item.add_search !== de ? item.add_search : undefined,
 		hidden: item.can_search && detail ? undefined : true,
 		outside: item.outside || undefined,
@@ -149,17 +153,6 @@ function size(item: any): number {
 	return Math.abs(sum / 2);
 }
 
-/** Point in polygon by counting crossed edges. */
-function inside([x, y]: Point, ring: Point[]): boolean {
-	let result = false;
-	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-		const [xi, yi] = ring[i];
-		const [xj, yj] = ring[j];
-		if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) result = !result;
-	}
-	return result;
-}
-
 /** The halls on every level where the event uses a room in them. */
 function hallShapes(): Shape[] {
 	const toLocal = exactInverse(read('projection'));
@@ -167,11 +160,44 @@ function hallShapes(): Shape[] {
 		const point = details.get(s.id)?.point;
 		return point ? [{ level: levels.find((l) => l.id === s.level)?.on_top_of ?? s.level, point: [point[1], point[2]] }] : [];
 	});
-	return JSON.parse(readFileSync(new URL('halls.json', import.meta.url), 'utf8')).flatMap((hall: any): Shape[] => {
+	return parse('halls.json').flatMap((hall: any): Shape[] => {
 		const ring: Point[] = hall.geometry.map((p: any) => toLocal(p.lon, p.lat));
 		const hallLevels = new Set(used.filter((u) => inside(u.point, ring)).map((u) => u.level));
 		return [...hallLevels].map((level) => [level, [encodePath(ring, true)], 0]);
 	});
+}
+
+/** The collected paths, without rooms that no longer exist and with additional shortcuts. */
+function paths(): Paths {
+	const network: Network = parse('paths.json');
+	const nodes = network.nodes.filter(([, room]) => levelOfSpace.has(room));
+	const index = new Map(nodes.map(([id], i) => [id, i]));
+	const edges = network.edges.filter(([a, b]) => index.has(a) && index.has(b));
+
+	const rings = (geometry: any): Point[][] =>
+		geometry?.type === 'Polygon' ? geometry.coordinates : geometry?.type === 'MultiPolygon' ? geometry.coordinates.flat() : [];
+	const things: any[] = [
+		...['obstacles', 'lineobstacles', 'columns', 'holes'].flatMap(read),
+		// Around assemblies and bars instead of through them.
+		...areas.filter(categoryOf),
+	];
+	const floorOf = (level: number) => levels.find((l) => l.id === level)?.on_top_of ?? level;
+	/** Everything that a shortcut in this room must not cross. */
+	const barriers = (id: number): Point[][] => {
+		const room = rooms.find((r) => r.id === id);
+		const floor = floorOf(room.level);
+		return [
+			...things.filter((t) => t.space === id).flatMap((t) => rings(t.buffered_geometry ?? t.geometry)),
+			...halls.filter(([level]) => level === floor).map(([, paths]) => decodePath(paths[0], true)),
+			// Small rooms inside of this one. Larger rectangles only overlap because they are simplified.
+			...rooms.filter((r) => r.id !== id && floorOf(r.level) === floor && size(r) < size(room) / 2).flatMap((r) => rings(r.geometry)),
+		];
+	};
+	const links = [...edges, ...shortcuts({ nodes, edges }, barriers)];
+	return {
+		points: nodes.map(([, room, x, y, z]) => [room, ...toCm(x, y), Math.round(z * 100)]),
+		links: links.map(([a, b, way]) => [index.get(a)!, index.get(b)!, way]),
+	};
 }
 
 const simplifiedRooms = spaces.some((s) => !s.geometry);
@@ -180,6 +206,7 @@ const rooms = spaces
 	// Large rooms first, so that they do not cover the small ones.
 	.sort((a, b) => Number(b.outside) - Number(a.outside) || size(b) - size(a));
 
+const halls = hallShapes();
 const [[x0, y0], [x1, y1]] = settings.initial_bounds;
 const own = (item: any) => item.id;
 
@@ -193,14 +220,14 @@ const venue: Venue = {
 	initialLevel: settings.initial_level,
 	levels: levels
 		.sort((a, b) => a.base_altitude - b.base_altitude)
-		.map((l) => ({ id: l.id, label: l.short_label, title: l.title, parent: l.on_top_of ?? undefined })),
+		.map((l) => ({ id: l.id, label: l.short_label, title: l.title, index: l.level_index, parent: l.on_top_of ?? undefined })),
 	locations: [
 		...levels.filter((l) => !l.on_top_of).map((l) => location({ ...l, level: l.id }, 'level')),
 		...spaces.map((s) => location(s, 'space')),
 		...areas.map((a) => location(a, 'area')),
 		...pois.map((p) => location(p, 'poi')),
 	],
-	halls: hallShapes(),
+	halls,
 	rooms: shapes(rooms, own),
 	areas: shapes([...areas].sort((a, b) => size(b) - size(a)), own),
 	ramps: shapes(read('ramps')),
@@ -211,11 +238,13 @@ const venue: Venue = {
 		...read('lineobstacles').map((o: any) => ({ ...o, geometry: o.buffered_geometry })),
 	]),
 	stairs: shapes(read('stairs')),
+	paths: paths(),
 };
 
 const json = JSON.stringify(venue);
 mkdirSync(new URL('../public/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../public/venue.json', import.meta.url), json);
+console.log(`${venue.paths.points.length} points and ${venue.paths.links.length} connections for routes`);
 const kb = (n: number) => `${(n / 1000).toFixed(0)} KB`;
 console.log(
 	`public/venue.json: ${kb(json.length)}, gzip ${kb(gzipSync(json).length)}, brotli ${kb(brotliCompressSync(json).length)}`,

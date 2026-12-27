@@ -36,6 +36,8 @@ export interface Location {
 	tier: Tier;
 	/** Label position in centimetres. */
 	point?: Point;
+	/** The room that an area or a POI is in. */
+	room?: number;
 	/** Extra search terms. */
 	search?: string;
 	/** False if c3nav does not offer it in its search. */
@@ -48,8 +50,22 @@ export interface Level {
 	id: number;
 	label: string;
 	title: string;
+	/** c3nav's name for it in links to coordinates. */
+	index: string;
 	/** Intermediate levels are drawn together with the level they sit on. */
 	parent?: number;
+}
+
+/** How to get along a connection between two points of the path network. */
+export const WAYS = ['walk', 'stairs', 'escalator', 'elevator'] as const;
+export type Way = (typeof WAYS)[number];
+
+/** The network of paths, for calculating routes. */
+export interface Paths {
+	/** [room id, x, y, altitude] in centimetres */
+	points: [number, number, number, number][];
+	/** [from, to, way] as indexes of points and WAYS. Escalators go one way, everything else both ways. */
+	links: [number, number, number][];
 }
 
 /** [level id, rings, id of the location or 0] */
@@ -78,6 +94,7 @@ export interface Venue {
 	obstacles: Shape[];
 	/** Every path is a line, not a ring. */
 	stairs: Shape[];
+	paths: Paths;
 }
 
 /** Second-order polynomial around `center`; accurate to about a millimetre across the venue. */

@@ -1,13 +1,16 @@
-import { LngLat, Map as MapLibre, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import { LngLat, Map as MapLibre, NavigationControl, setWorkerUrl, type GeoJSONSource, type Marker } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
-import { keepNear, minZoom, viewOf } from './camera.ts';
+import { keepNear, minZoom, paddingFor, viewOf } from './camera.ts';
 import { keepUpdated, loadVenue } from './data.ts';
-import { CATEGORIES, decodePath, project, type Category, type Location, type Point, type Venue } from './format.ts';
+import { floorButtons, routeFeatures, tripCard, type Trip } from './directions.ts';
+import { element } from './dom.ts';
+import { CATEGORIES, decodePath, project, unproject, type Category, type Location, type Point, type Venue } from './format.ts';
 import { collection, iconId, labelFeatures, mainLevel, shapeFeatures } from './geo.ts';
 import icons from './icons.json';
 import { prepareOffline } from './offline.ts';
+import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch } from './search.ts';
 import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
 import { patternImage } from './patterns.ts';
@@ -23,13 +26,7 @@ const query = $<HTMLInputElement>('query');
 const results = $('results');
 const card = $('card');
 const message = $('message');
-
-/** Titles are written by many people, so text only ever enters the page through here. */
-function element<K extends keyof HTMLElementTagNameMap>(
-	tag: K, text = '', props: Partial<HTMLElementTagNameMap[K]> = {},
-): HTMLElementTagNameMap[K] {
-	return Object.assign(document.createElement(tag), { textContent: text }, props);
-}
+const PLACEHOLDER = query.placeholder;
 
 function showMessage(text: string): void {
 	message.textContent = text;
@@ -45,6 +42,7 @@ function prepare(venue: Venue) {
 		shapes: shapeFeatures(venue),
 		labels: labelFeatures(venue),
 		search: createSearch(venue.locations),
+		route: createRouter(venue),
 	};
 }
 
@@ -91,6 +89,9 @@ async function start(): Promise<void> {
 	let data = prepare(loaded.venue);
 	let level = data.venue.initialLevel;
 	let selected: Location | undefined;
+	/** Set while the visitor asks for directions. */
+	let trip: Trip | undefined;
+	let buttons: Marker[] = [];
 
 	const lngLat = (x: number, y: number) => project(data.venue.projection, x, y);
 
@@ -122,7 +123,11 @@ async function start(): Promise<void> {
 	map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
 
 	function fit(points: Point[], animate = true): void {
-		const { center, zoom, offset } = viewOf(points, data.venue.projection, map.getBearing(), screenSize());
+		const size = screenSize();
+		const padding = paddingFor(size);
+		// On phones, the card covers the upper part of the map.
+		if (padding.left < padding.right) padding.top = Math.max(padding.top, $('panel').getBoundingClientRect().bottom + 24);
+		const { center, zoom, offset } = viewOf(points, data.venue.projection, map.getBearing(), size, padding);
 		map.easeTo({ center, zoom, offset, duration: animate ? 700 : 0 });
 	}
 	map.on('resize', () => map.setMinZoom(lowestZoom()));
@@ -154,6 +159,7 @@ async function start(): Promise<void> {
 			}),
 		);
 		drawSelection();
+		drawRoute();
 	}
 
 	function setLevel(id: number): void {
@@ -166,8 +172,41 @@ async function start(): Promise<void> {
 		setData('selected', selected ? onLevel(data.shapes).filter((f) => f.properties!.id === selected!.id) : []);
 	}
 
+	function drawRoute(): void {
+		const { projection } = data.venue;
+		setData('route', trip?.route ? routeFeatures(trip.route, level, projection) : []);
+		for (const button of buttons) button.remove();
+		buttons = trip?.route ? floorButtons(map, trip.route, level, data.floors, projection, setLevel) : [];
+	}
+
+	/** Asks for the start of a route. */
+	function askForStart(to: Stop): void {
+		trip = { to };
+		query.placeholder = 'Where are you?';
+		drawRoute();
+		drawCard();
+		// On a touch screen, the keyboard would cover the map, which can also be tapped.
+		if (matchMedia('(pointer: fine)').matches) query.focus();
+	}
+
+	function showRoute(from: Stop, to: Stop, move = true): void {
+		trip = { from, to, route: data.route(from, to) };
+		query.placeholder = PLACEHOLDER;
+		selected = to.location;
+		if (move) level = from.level;
+		drawLevel();
+		drawCard();
+		if (move) fit([...(trip.route ? [...trip.route.parts, ...trip.route.joins].map((p) => p.points) : [...from.shapes, ...to.shapes])].flat());
+		history.replaceState(null, '', `#route=${from.key}/${to.key}`);
+	}
+
 	function select(location: Location | undefined, move: boolean): void {
 		selected = location;
+		if (trip) {
+			trip = undefined;
+			query.placeholder = PLACEHOLDER;
+			drawRoute();
+		}
 		if (location && move) {
 			setLevel(mainLevel(data.venue, location.level));
 			const outline = [...data.venue.areas, ...data.venue.rooms].filter((s) => s[2] === location.id);
@@ -181,15 +220,27 @@ async function start(): Promise<void> {
 
 	function drawCard(): void {
 		card.replaceChildren();
-		card.hidden = !selected;
+		card.hidden = !selected && !trip;
+		if (trip) {
+			const { from, to } = trip;
+			card.append(...tripCard(trip, data.floors, {
+				close: () => select(to.location, false),
+				swap: () => from && showRoute(to, from),
+				restart: () => askForStart(to),
+			}));
+			return;
+		}
 		if (!selected) return;
+		const place = selected;
 		const close = element('button', '×', { type: 'button', className: 'close' });
 		close.setAttribute('aria-label', 'Close');
 		close.onclick = () => select(undefined, false);
 		const official = element('a', 'Open in c3nav', { target: '_blank', rel: 'noopener' });
 		official.href = `https://40c3.c3nav.de/l/${encodeURIComponent(selected.slug ?? selected.id)}/`;
-		const link = element('p');
-		link.append(official);
+		const directions = element('button', 'Directions', {
+			type: 'button', className: 'primary', onclick: () => askForStart(stopAtLocation(data.venue, place)),
+		});
+		const link = element('p', '', { className: 'actions' }, directions, official);
 		card.append(close, element('h2', selected.en), element('span', selected.subtitle, { className: 'subtitle' }), link);
 	}
 
@@ -208,13 +259,14 @@ async function start(): Promise<void> {
 		);
 		if (query.value.trim() && !found.length) results.append(element('li', 'Nothing found.', { className: 'empty' }));
 		results.hidden = !query.value.trim();
-		card.hidden = !results.hidden || !selected;
+		card.hidden = !results.hidden || (!selected && !trip);
 	}
 	function choose(l: Location): void {
 		query.value = '';
 		query.blur();
 		drawResults();
-		select(l, true);
+		if (trip && !trip.from) showRoute(stopAtLocation(data.venue, l), trip.to);
+		else select(l, true);
 	}
 	query.oninput = drawResults;
 	query.onkeydown = (event) => {
@@ -255,6 +307,8 @@ async function start(): Promise<void> {
 
 	const labelLayers = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith('labels-'));
 	map.on('click', (event) => {
+		// A route stays until it is closed, so that a tap on the way does not lose it.
+		if (trip?.from) return;
 		// Labels win over areas, and areas over the rooms around them.
 		const hit = [labelLayers, ['areas'], ['rooms']]
 			.flatMap((layers) => map.queryRenderedFeatures(event.point, { layers }))
@@ -263,9 +317,12 @@ async function start(): Promise<void> {
 				// Only the symbol can be clicked, not the place that is kept free for its text.
 				return map.project(f.geometry.coordinates as Point).dist(event.point) < 14;
 			})
-			.map((f) => data.byId.get(f.properties.id))
-			.find((l) => l !== undefined);
-		select(hit, false);
+			.map((f) => ({ location: data.byId.get(f.properties.id), isLabel: f.geometry.type === 'Point' }))
+			.find(({ location }) => location !== undefined);
+		if (!trip) return select(hit?.location, false);
+		// A symbol means the place, anything else the exact position.
+		const point = unproject(data.venue.projection, event.lngLat.lng, event.lngLat.lat);
+		showRoute(hit?.isLabel ? stopAtLocation(data.venue, hit.location!) : stopAtPoint(data.venue, level, point, hit?.location), trip.to);
 	});
 	for (const layer of [...labelLayers, 'areas']) {
 		map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
@@ -273,6 +330,8 @@ async function start(): Promise<void> {
 	}
 
 	const openHash = () => {
+		const [, from, to] = /^#route=(.+)\/(.+)$/.exec(window.location.hash)?.map((key) => stopFromKey(data.venue, key)) ?? [];
+		if (from && to) return showRoute(from, to);
 		const linked = data.byId.get(Number(window.location.hash.slice(1)));
 		if (linked) select(linked, true);
 	};
@@ -287,6 +346,13 @@ async function start(): Promise<void> {
 		if (!data.floors.some((f) => f.id === level)) level = venue.initialLevel;
 		selected = selected && data.byId.get(selected.id);
 		await drawIcons(map, venue, scheme);
+		if (trip) {
+			// Points on the map stay valid, places could be gone.
+			const renew = (stop: Stop) => (stop.location ? stopFromKey(venue, stop.key) : stop);
+			const [from, to] = [trip.from && renew(trip.from), renew(trip.to)];
+			trip = to && { to, from, route: from && data.route(from, to) };
+			if (!trip?.from) query.placeholder = trip ? 'Where are you?' : PLACEHOLDER;
+		}
 		drawLevel();
 		drawCard();
 		drawResults();

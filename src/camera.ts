@@ -32,7 +32,7 @@ export function paddingFor({ width }: Size): Padding {
  * The view that shows all points of the local grid. MapLibre's fitBounds fits a north-aligned box, which is far too
  * big on a rotated map.
  */
-export function viewOf(points: Point[], projection: Projection, bearing: number, size: Size): View {
+export function viewOf(points: Point[], projection: Projection, bearing: number, size: Size, padding = paddingFor(size)): View {
 	const turn = ((bearing - projection.bearing) * Math.PI) / 180;
 	const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
 	const us = points.map(([x, y]) => x * cos - y * sin);
@@ -42,7 +42,6 @@ export function viewOf(points: Point[], projection: Projection, bearing: number,
 	const [u, v] = [middle(us), middle(vs)];
 	const center = project(projection, u * cos + v * sin, v * cos - u * sin);
 
-	const padding = paddingFor(size);
 	const pixelsPerMetre = Math.min(
 		(size.width - padding.left - padding.right) / extent(us),
 		(size.height - padding.top - padding.bottom) / extent(vs),

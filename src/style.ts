@@ -49,7 +49,7 @@ export function buildStyle(scheme: Scheme, basemap: Record<string, SourceSpecifi
 	const empty: SourceSpecification = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 20 };
 	return {
 		...style,
-		sources: { ...basemap, shapes: { ...empty, tolerance: 0.1 }, labels: empty, selected: empty },
+		sources: { ...basemap, shapes: { ...empty, tolerance: 0.1 }, labels: empty, selected: empty, route: empty },
 		layers: [
 			...style.layers.filter((l) => l.type === 'background' || ('source' in l && l.source in basemap)),
 			...venueLayers(scheme),
@@ -57,7 +57,7 @@ export function buildStyle(scheme: Scheme, basemap: Record<string, SourceSpecifi
 	};
 }
 
-function venueLayers({ map: c }: Scheme): LayerSpecification[] {
+function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 	const kind = (name: string): ExpressionSpecification => ['==', ['get', 'kind'], name];
 	const byCategory = (otherwise: string) =>
 		['match', ['get', 'category'], ...CATEGORIES.flatMap((k) => [k, c.categories[k].fill]), otherwise] as unknown as ExpressionSpecification;
@@ -119,6 +119,27 @@ function venueLayers({ map: c }: Scheme): LayerSpecification[] {
 		{
 			id: 'selected-line', type: 'line', source: 'selected',
 			paint: { 'line-color': c.selected, 'line-width': 3 },
+		},
+		{
+			id: 'route-halo', type: 'line', source: 'route', filter: ['all', kind('path'), ['get', 'here']],
+			layout: { 'line-join': 'round', 'line-cap': 'round' },
+			paint: { 'line-color': c.halo, 'line-width': 10 },
+		},
+		{
+			id: 'route-path', type: 'line', source: 'route', filter: kind('path'),
+			layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['case', ['get', 'here'], 1, 0] },
+			paint: { 'line-color': ui.accent, 'line-width': 5, 'line-opacity': ['case', ['get', 'here'], 1, 0.25] },
+		},
+		{
+			id: 'route-join', type: 'line', source: 'route', filter: ['all', kind('join'), ['get', 'here']],
+			paint: { 'line-color': ui.accent, 'line-width': 4, 'line-dasharray': [0.8, 1.2] },
+		},
+		{
+			id: 'route-ends', type: 'circle', source: 'route', filter: ['all', ['in', ['get', 'kind'], ['literal', ['start', 'end']]], ['get', 'here']],
+			paint: {
+				'circle-radius': 8, 'circle-stroke-width': 4, 'circle-stroke-color': ui.accent,
+				'circle-color': ['case', kind('end'), ui.accent, c.halo],
+			},
 		},
 	];
 
