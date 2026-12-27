@@ -4,6 +4,7 @@ import { Marker, type Map as MapLibre } from 'maplibre-gl';
 import { element } from './dom.ts';
 import { project, type Level, type Point, type Projection } from './format.ts';
 import type { Route, Stop } from './route.ts';
+import { routeHash, shareButton } from './share.ts';
 
 export interface Trip {
 	to: Stop;
@@ -20,7 +21,7 @@ const metres = (distance: number) => `${Math.max(5, Math.round(distance / 5) * 5
 /** The floors in the order of the route, without repetitions. */
 const floorsOf = (route: Route) => route.parts.map((p) => p.level).filter((level, i, all) => level !== all[i - 1]);
 
-export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; swap(): void; restart(): void }): Node[] {
+export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; swap(): void; restart(): void; say(text: string): void }): Node[] {
 	const close = element('button', '×', { type: 'button', className: 'close', onclick: actions.close });
 	close.setAttribute('aria-label', 'Close directions');
 	if (!trip.from) {
@@ -47,7 +48,7 @@ export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; 
 	return [
 		close, element('h2', summary), ends,
 		...(route.steps.length ? [element('details', '', {}, element('summary', 'Steps'), steps)] : []),
-		element('p', '', {}, official),
+		element('p', '', { className: 'actions' }, shareButton(`From ${from.name} to ${to.name}`, routeHash(from, to), actions.say), official),
 	];
 }
 

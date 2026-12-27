@@ -13,6 +13,7 @@ import { showInstallHint } from './install.ts';
 import { prepareOffline } from './offline.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch } from './search.ts';
+import { placeHash, routeHash, shareButton } from './share.ts';
 import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
 import { talkSection } from './talks.ts';
 import { patternImage } from './patterns.ts';
@@ -33,6 +34,13 @@ const PLACEHOLDER = query.placeholder;
 function showMessage(text: string): void {
 	message.textContent = text;
 	message.hidden = !text;
+}
+
+let hideMessage = 0;
+function showBriefly(text: string): void {
+	showMessage(text);
+	clearTimeout(hideMessage);
+	hideMessage = window.setTimeout(showMessage, 2500, '');
 }
 
 /** Everything that depends on the venue data, so that an update can replace it as a whole. */
@@ -199,7 +207,7 @@ async function start(): Promise<void> {
 		drawLevel();
 		drawCard();
 		if (move) fit([...(trip.route ? [...trip.route.parts, ...trip.route.joins].map((p) => p.points) : [...from.shapes, ...to.shapes])].flat());
-		history.replaceState(null, '', `#route=${from.key}/${to.key}`);
+		history.replaceState(null, '', routeHash(from, to));
 	}
 
 	function select(location: Location | undefined, move: boolean): void {
@@ -218,7 +226,7 @@ async function start(): Promise<void> {
 			if (outline.length) fit(outline.flatMap((s) => decodePath(s[1][0], true)));
 			else if (location.point) fit([[location.point[0] / 100, location.point[1] / 100]]);
 		}
-		history.replaceState(null, '', location ? `#${location.id}` : window.location.pathname + window.location.search);
+		history.replaceState(null, '', location ? placeHash(location.id) : window.location.pathname + window.location.search);
 	}
 
 	function drawCard(): void {
@@ -230,6 +238,7 @@ async function start(): Promise<void> {
 				close: () => select(to.location, false),
 				swap: () => from && showRoute(to, from),
 				restart: () => askForStart(to),
+				say: showBriefly,
 			}));
 			return;
 		}
@@ -241,7 +250,7 @@ async function start(): Promise<void> {
 		const directions = element('button', 'Directions', {
 			type: 'button', className: 'primary', onclick: () => askForStart(stopAtLocation(data.venue, place)),
 		});
-		const link = element('p', '', { className: 'actions' }, directions);
+		const link = element('p', '', { className: 'actions' }, directions, shareButton(place.en, placeHash(place.id), showBriefly));
 		card.append(close, element('h2', selected.en), element('span', selected.subtitle, { className: 'subtitle' }), link);
 		const talks = talkSection(data.venue, selected.id);
 		if (talks) card.append(talks);
