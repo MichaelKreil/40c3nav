@@ -11,7 +11,7 @@ import { belowFeatures, collection, iconId, labelFeatures, mainLevel, shapeFeatu
 import icons from './icons.json';
 import { showInstallHint } from './install.ts';
 import { prepareOffline } from './offline.ts';
-import { onLongPress, pinCard, pinMarker, type Pin } from './pin.ts';
+import { onLongPress, pinButton, pinCard, pinMarker, type Pin } from './pin.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch, type Result } from './search.ts';
 import { pinHash, placeHash, routeHash, shareButton } from './share.ts';
@@ -124,6 +124,8 @@ async function start(): Promise<void> {
 	/** Whether the card shows the pin. The pin itself stays on the map until it is removed. */
 	let pinOpen = false;
 	let marker: Marker | undefined;
+	/** The next tap on the map sets a pin. */
+	let placing = false;
 
 	const lngLat = (x: number, y: number) => project(data.venue.projection, x, y);
 
@@ -154,6 +156,7 @@ async function start(): Promise<void> {
 		},
 	});
 	map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
+	const setPinButton = pinButton(map, () => setPlacing(!placing));
 
 	function fit(points: Point[], animate = true): void {
 		const size = screenSize();
@@ -233,6 +236,14 @@ async function start(): Promise<void> {
 		marker = pin?.stop.level === level ? pinMarker(map, pin, data.venue.projection, openPin) : undefined;
 	}
 
+	function setPlacing(next: boolean): void {
+		if (next === placing) return;
+		placing = next;
+		setPinButton.setAttribute('aria-pressed', String(next));
+		$('map').classList.toggle('placing', next);
+		clearTimeout(hideMessage);
+		showMessage(next ? 'Tap where you are' : '');
+	}
 	function setPin(stop: Stop, own: boolean, open = true): void {
 		const [point] = stop.shapes[0];
 		const { near, room } = surroundings(data.venue, stop.level, point);
@@ -266,6 +277,7 @@ async function start(): Promise<void> {
 	}
 
 	function showRoute(from: Stop, to: Stop, move = true): void {
+		setPlacing(false);
 		trip = { from, to, route: data.route(from, to) };
 		query.placeholder = PLACEHOLDER;
 		selected = to.location;
@@ -277,6 +289,7 @@ async function start(): Promise<void> {
 	}
 
 	function select(location: Location | undefined, move: boolean): void {
+		setPlacing(false);
 		selected = location;
 		pinOpen = false;
 		if (trip) {
@@ -419,6 +432,8 @@ async function start(): Promise<void> {
 
 	const labelLayers = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith('labels-'));
 	map.on('click', (event) => {
+		// While the app asks for the start of a route, a tap answers that.
+		if (placing && (!trip || trip.from)) return setPin(stopAt(event.lngLat), true);
 		// A route stays until it is closed, so that a tap on the way does not lose it.
 		if (trip?.from) return;
 		// Labels win over areas, and areas over the rooms around them.
@@ -436,10 +451,13 @@ async function start(): Promise<void> {
 		// A symbol means the place, anything else the exact position.
 		showRoute(hit?.isLabel ? stopAtLocation(data.venue, hit.location!) : stopAt(event.lngLat), trip.to);
 	});
+	window.addEventListener('keydown', (event) => {
+		if (event.key === 'Escape') setPlacing(false);
+	});
 	const stopAt = ({ lng, lat }: LngLat) => stopAtPoint(data.venue, level, unproject(data.venue.projection, lng, lat));
 	onLongPress(map, ({ lngLat }) => {
-		if (trip?.from) return;
-		if (trip) showRoute(stopAt(lngLat), trip.to);
+		if (trip?.from && !placing) return;
+		if (trip && !trip.from) showRoute(stopAt(lngLat), trip.to);
 		else setPin(stopAt(lngLat), true);
 	});
 	for (const layer of [...labelLayers, 'areas']) {
@@ -473,6 +491,13 @@ async function start(): Promise<void> {
 	openHash(!kept);
 	remember();
 	map.on('moveend', () => remember());
+	// After a gesture, the map glides on for a while. Browsers do not reliably store anything when a page is left.
+	let lastMove = 0;
+	map.on('move', () => {
+		if (performance.now() - lastMove < 300) return;
+		lastMove = performance.now();
+		remember();
+	});
 	showMessage('');
 	showInstallHint($('panel'));
 

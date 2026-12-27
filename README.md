@@ -16,8 +16,8 @@ packs it into one small file and draws it with MapLibre. After the first visit, 
   with links to the schedule.
 - **Search that sorts by distance.** "Toilet" lists the nearest ones first, from your pin, the selected place or the middle
   of the map. Words like "WC", "Klo" and "bathroom" all work, and accents are optional.
-- **Pins.** Press long on the map, or click with the right mouse button, to mark a position. You can share a link
-  that opens the map with the pin, or use it as the start or the destination of a route. The position is only in the link.
+- **Pins.** Tap the pin button and then the map to mark a position, or press long on the map. You can share a link that
+  opens the map with the pin, or use it as the start or the destination of a route. The position is only in the link.
 - **Every place is visible.** The symbols of all assemblies are always shown and grow with the map. Only names make way for
   each other.
 - **Seven themes,** each in light and dark: from high contrast to CGA, and one that looks like c3nav.

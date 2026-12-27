@@ -83,6 +83,19 @@ button, input { font: inherit; color: inherit; }
 .pin svg { display: block; }
 .pin path { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .pin circle { fill: var(--onAccent); }
+.placing canvas { cursor: crosshair !important; }
+
+.set-pin button {
+	display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+	background: var(--surface); box-shadow: 0 1px 6px #0004; cursor: pointer;
+}
+.set-pin button:hover { background: var(--hover); }
+.set-pin button[aria-pressed='true'] { background: var(--accent); }
+.set-pin svg { width: 20px; height: 27px; }
+.set-pin path { fill: none; stroke: var(--ink); stroke-width: 3; }
+.set-pin circle { fill: var(--ink); }
+.set-pin button[aria-pressed='true'] path { stroke: var(--onAccent); }
+.set-pin button[aria-pressed='true'] circle { fill: var(--onAccent); }
 
 #levels {
 	position: absolute; z-index: 1; right: var(--right); top: 50%; transform: translateY(-50%);
@@ -140,6 +153,10 @@ button, input { font: inherit; color: inherit; }
 	/* Above the footer, because there is no space next to it. Closed, it is only a small button. */
 	.maplibregl-ctrl-attrib.maplibregl-compact-show { margin-bottom: 46px !important; }
 	#levels { top: calc(60px + var(--top)); transform: none; }
+}
+/* Small phones: the pin button goes next to the zoom buttons, because there is no space above them */
+@media (max-height: 540px) and (max-width: 600px) {
+	.maplibregl-ctrl-bottom-right .set-pin { margin: 0 51px -44px 0; }
 }
 /* Phones in landscape: too low for all controls on top of each other */
 @media (max-height: 480px) and (min-width: 601px) {
