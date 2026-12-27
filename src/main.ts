@@ -230,7 +230,8 @@ async function start(): Promise<void> {
 
 	function drawStatus(): void {
 		const time = new Date(data.venue.fetchedAt).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-		$('status').textContent = `Map from ${time}${navigator.onLine ? '' : ' · offline'}`;
+		const source = element('a', 'GitHub', { href: 'https://github.com/michaelkreil/40c3nav', target: '_blank', rel: 'noopener' });
+		$('status').replaceChildren(`Map from ${time} · ${navigator.onLine ? '' : 'offline · '}`, source);
 	}
 	window.addEventListener('online', drawStatus);
 	window.addEventListener('offline', drawStatus);

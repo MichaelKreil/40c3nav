@@ -28,8 +28,16 @@ export function venueTiles(venue: Venue, sources: Record<string, SourceSpecifica
 	return urls;
 }
 
-/** Fonts in use, with the letters of western European languages and general punctuation. */
-function glyphs(map: MapLibre): string[] {
+/** Font files are split into blocks of 256 characters. */
+function glyphRange(character: string): string {
+	const start = Math.floor(character.codePointAt(0)! / 256) * 256;
+	return `${start}-${start + 255}`;
+}
+
+/** Fonts in use, with the letters of western European languages and all characters of the venue's labels. */
+function glyphs(map: MapLibre, venue: Venue): string[] {
+	const characters = venue.locations.flatMap((l) => [...(l.label ?? l.en)]);
+	const ranges = new Set(['0-255', '256-511', ...characters.map(glyphRange)]);
 	const style = map.getStyle();
 	const fonts = new Set<string>();
 	for (const layer of style.layers) {
@@ -37,7 +45,7 @@ function glyphs(map: MapLibre): string[] {
 		if (Array.isArray(font) && font.length === 1 && typeof font[0] === 'string') fonts.add(font[0]);
 	}
 	return [...fonts].flatMap((font) =>
-		['0-255', '256-511', '8192-8447'].map((range) => style.glyphs!.replace('{fontstack}', font).replace('{range}', range)),
+		[...ranges].map((range) => style.glyphs!.replace('{fontstack}', font).replace('{range}', range)),
 	);
 }
 
@@ -45,17 +53,17 @@ function glyphs(map: MapLibre): string[] {
 export async function prepareOffline(map: MapLibre, venue: Venue, workerUrl: string): Promise<void> {
 	if (!('serviceWorker' in navigator)) return;
 	try {
-		await navigator.serviceWorker.register('/sw.js');
+		await navigator.serviceWorker.register(new URL('sw.js', document.baseURI));
 		const registration = await navigator.serviceWorker.ready;
 		const loaded = performance
 			.getEntriesByType('resource')
 			.map((entry) => entry.name)
 			.filter((url) => /^https?:/.test(url) && !url.endsWith('/venue.json'));
 		const urls = new Set([
-			new URL('/', location.href).href,
-			new URL(workerUrl, location.href).href,
+			new URL('./', document.baseURI).href,
+			new URL(workerUrl, document.baseURI).href,
 			...loaded,
-			...glyphs(map),
+			...glyphs(map, venue),
 			...venueTiles(venue, map.getStyle().sources),
 		]);
 		registration.active?.postMessage({ type: 'keep', urls: [...urls] });

@@ -264,7 +264,7 @@ export interface Choice {
 	mode: Mode | 'auto';
 }
 
-const STORAGE_KEY = 'colours';
+const STORAGE_KEY = '40c3nav-colours';
 const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)');
 
 export function savedChoice(): Choice {

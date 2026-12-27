@@ -54,6 +54,8 @@ button, input { font: inherit; color: inherit; }
 	background: var(--surface); color: var(--muted); border-radius: 8px; box-shadow: 0 1px 6px #0004; font-size: 13px;
 }
 
+#status a { color: inherit; }
+
 #colours { position: absolute; z-index: 3; top: var(--gap); right: var(--gap); }
 #colours svg { display: block; }
 #colours-button {

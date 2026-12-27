@@ -31,9 +31,11 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 
 ## Updates
 
-The browser stores the venue data and looks for a newer `venue.json` once an hour while it is online. The server has
-to provide it: run `npm run data` every hour and copy `public/venue.json` to the web root. The script only downloads
-the map again if c3nav reports a change.
+The browser stores the venue data and looks for a newer `venue.json` once an hour while it is online.
+
+`.github/workflows/deploy.yml` publishes the site on GitHub Pages after every push to `main`. It also runs every hour,
+and publishes again if c3nav reports a change. In the settings of the repository, the source of GitHub Pages has to be
+"GitHub Actions". GitHub pauses the hourly runs if a public repository has no activity for 60 days.
 
 ## Limits
 

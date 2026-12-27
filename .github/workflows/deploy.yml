@@ -1,0 +1,73 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 * * * *' # hourly, but not at the full hour, when GitHub is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+
+      # Reuse the last download, so that c3nav is only asked for everything if the map has changed.
+      - name: Restore the map data
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: data
+          key: data-${{ hashFiles('scripts/fetch.ts') }}-latest
+          restore-keys: data-${{ hashFiles('scripts/fetch.ts') }}-
+      - run: npm run data
+      - name: Look for changes
+        id: map
+        env:
+          PREFIX: data-${{ hashFiles('scripts/fetch.ts') }}-
+          RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
+        run: |
+          key="$PREFIX$(jq -r .mapUpdate data/meta.json)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if [ "$key" != "$RESTORED" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Test and build
+        if: steps.map.outputs.changed || github.event_name != 'schedule'
+        run: |
+          npm test
+          npm run build
+      - if: steps.map.outputs.changed || github.event_name != 'schedule'
+        uses: actions/configure-pages@v6
+      - if: steps.map.outputs.changed || github.event_name != 'schedule'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - if: steps.map.outputs.changed || github.event_name != 'schedule'
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+      # Only after the deployment, so that a failed one is repeated in the next hour.
+      - name: Save the map data
+        if: steps.map.outputs.changed
+        uses: actions/cache/save@v6
+        with:
+          path: data
+          key: ${{ steps.map.outputs.key }}

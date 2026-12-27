@@ -1,8 +1,9 @@
 import type { Venue } from './format.ts';
 
-const URL_PATH = '/venue.json';
-const CACHE = 'venue';
-const CHECKED_KEY = 'venue-checked';
+const VENUE_URL = () => new URL('venue.json', document.baseURI).href;
+// All projects on the same github.io domain share their storage, hence the prefix.
+const CACHE = '40c3nav-venue';
+const CHECKED_KEY = '40c3nav-checked';
 const HOUR = 60 * 60 * 1000;
 
 export interface Loaded {
@@ -27,7 +28,7 @@ async function openCache(): Promise<Cache | undefined> {
 
 async function fromCache(): Promise<Loaded | undefined> {
 	try {
-		const response = await (await openCache())?.match(URL_PATH);
+		const response = await (await openCache())?.match(VENUE_URL());
 		return response && parse(await response.text());
 	} catch {
 		return undefined;
@@ -46,13 +47,13 @@ function rememberCheck(): void {
 
 async function fromServer(): Promise<Loaded> {
 	// "no-cache" still lets the server answer "not modified".
-	const response = await fetch(URL_PATH, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) });
+	const response = await fetch(VENUE_URL(), { cache: 'no-cache', signal: AbortSignal.timeout(30_000) });
 	if (!response.ok) throw new Error(`The venue data could not be loaded (HTTP ${response.status}).`);
 	// Parse first, so that a broken answer never replaces good data.
 	const loaded = parse(await response.text());
 	rememberCheck();
 	try {
-		await (await openCache())?.put(URL_PATH, new Response(loaded.text, { headers: { 'Content-Type': 'application/json' } }));
+		await (await openCache())?.put(VENUE_URL(), new Response(loaded.text, { headers: { 'Content-Type': 'application/json' } }));
 	} catch (error) {
 		console.warn('The venue data could not be stored.', error);
 	}
