@@ -99,7 +99,15 @@ async function drawIcons(map: MapLibre, venue: Venue, { map: colors }: Scheme): 
 	);
 }
 
+/** What a reload of the page brings back. The browser keeps it in its history, so it is not part of a link. */
+interface Kept {
+	view: { center: Point; zoom: number; bearing: number; pitch: number };
+	level: number;
+	pin?: { key: string; own: boolean };
+}
+
 async function start(): Promise<void> {
+	const kept: Kept | undefined = history.state?.view && history.state;
 	const choice = savedChoice();
 	const mode = resolveMode(choice);
 	let scheme = choice.theme[mode];
@@ -107,7 +115,7 @@ async function start(): Promise<void> {
 
 	const [loaded, basemap] = await Promise.all([loadVenue(), loadBasemapSources(scheme)]);
 	let data = prepare(loaded.venue);
-	let level = data.venue.initialLevel;
+	let level = data.floors.some((f) => f.id === kept?.level) ? kept!.level : data.venue.initialLevel;
 	let selected: Location | undefined;
 	/** Set while the visitor asks for directions. */
 	let trip: Trip | undefined;
@@ -128,6 +136,7 @@ async function start(): Promise<void> {
 		center: lngLat(...data.venue.projection.center),
 		zoom: 16,
 		bearing: data.venue.projection.bearing,
+		...kept?.view,
 		minZoom: lowestZoom(),
 		maxZoom: MAX_ZOOM,
 		// MapLibre's own bounding box ignores the rotation of the map.
@@ -155,7 +164,21 @@ async function start(): Promise<void> {
 		map.easeTo({ center, zoom, offset, duration: animate ? 700 : 0 });
 	}
 	map.on('resize', () => map.setMinZoom(lowestZoom()));
-	fit(data.venue.initialBounds, false);
+	if (!kept) fit(data.venue.initialBounds, false);
+
+	/** Also changes the part of the address after the #, if there is a new one. */
+	function remember(hash?: string): void {
+		const { lng, lat } = map.getCenter();
+		const state: Kept = {
+			view: { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() },
+			level, pin: pin && { key: pin.stop.key, own: pin.own },
+		};
+		try {
+			history.replaceState(state, '', hash);
+		} catch {
+			// Safari refuses more than 100 changes in 10 seconds. A later one will succeed.
+		}
+	}
 
 	// Not "load", which waits for all tiles and never comes while the tile server cannot be reached.
 	await map.once('style.load');
@@ -191,6 +214,7 @@ async function start(): Promise<void> {
 		if (id === level) return;
 		level = id;
 		drawLevel();
+		remember();
 	}
 
 	function drawSelection(): void {
@@ -209,13 +233,13 @@ async function start(): Promise<void> {
 		marker = pin?.stop.level === level ? pinMarker(map, pin, data.venue.projection, openPin) : undefined;
 	}
 
-	function setPin(stop: Stop, own: boolean): void {
+	function setPin(stop: Stop, own: boolean, open = true): void {
 		const [point] = stop.shapes[0];
 		const { near, room } = surroundings(data.venue, stop.level, point);
 		const floor = data.floors.find((f) => f.id === stop.level)?.title;
 		const where = [near && `Near ${near.en}`, room?.en, floor].filter(Boolean).join(', ');
 		pin = { stop, where, own };
-		openPin();
+		if (open) openPin();
 		drawPin();
 	}
 	function openPin(): void {
@@ -223,8 +247,7 @@ async function start(): Promise<void> {
 		select(undefined, false);
 		pinOpen = true;
 		drawCard();
-		// The state survives a reload of the page, but is not part of a link.
-		history.replaceState({ ownPin: pin.own }, '', pinHash(pin.stop));
+		remember(pinHash(pin.stop));
 	}
 	function removePin(): void {
 		pin = undefined;
@@ -250,7 +273,7 @@ async function start(): Promise<void> {
 		drawLevel();
 		drawCard();
 		if (move) fit([...(trip.route ? [...trip.route.parts, ...trip.route.joins].map((p) => p.points) : [...from.shapes, ...to.shapes])].flat());
-		history.replaceState(null, '', routeHash(from, to));
+		remember(routeHash(from, to));
 	}
 
 	function select(location: Location | undefined, move: boolean): void {
@@ -270,7 +293,7 @@ async function start(): Promise<void> {
 			if (outline.length) fit(outline.flatMap((s) => decodePath(s[1][0], true)));
 			else if (location.point) fit([[location.point[0] / 100, location.point[1] / 100]]);
 		}
-		history.replaceState(null, '', location ? placeHash(location.id) : window.location.pathname + window.location.search);
+		remember(location ? placeHash(location.id) : window.location.pathname + window.location.search);
 	}
 
 	function drawCard(): void {
@@ -424,26 +447,32 @@ async function start(): Promise<void> {
 		map.on('mouseleave', layer, () => (map.getCanvas().style.cursor = ''));
 	}
 
-	const openHash = () => {
+	/** Shows what the address says. `move` is false after a reload, because then the view stays as it was. */
+	const openHash = (move: boolean) => {
+		const old = !move && kept?.pin && stopFromKey(data.venue, kept.pin.key);
+		if (old) setPin(old, kept!.pin!.own, false);
 		const [, key] = /^#pin=(.+)$/.exec(window.location.hash) ?? [];
 		const shared = key && stopFromKey(data.venue, key);
 		if (shared && !shared.location) {
-			level = shared.level;
-			setPin(shared, history.state?.ownPin === true);
+			if (move) level = shared.level;
+			setPin(shared, !move && kept?.pin?.own === true);
 			drawLevel();
-			return fit(around(shared.shapes[0][0]), false);
+			if (move) fit(around(shared.shapes[0][0]), false);
+			return;
 		}
 		const [, from, to] = /^#route=(.+)\/(.+)$/.exec(window.location.hash)?.map((key) => stopFromKey(data.venue, key)) ?? [];
-		if (from && to) return showRoute(from, to);
+		if (from && to) return showRoute(from, to, move);
 		const linked = data.byId.get(Number(window.location.hash.slice(1)));
-		if (linked) select(linked, true);
+		if (linked) select(linked, move);
 	};
 	/** Enough surroundings to recognise a position. */
 	const around = ([x, y]: Point): Point[] => [[x - 20, y - 20], [x + 20, y + 20]];
-	window.addEventListener('hashchange', openHash);
+	window.addEventListener('hashchange', () => openHash(true));
 	drawLevel();
 	drawStatus();
-	openHash();
+	openHash(!kept);
+	remember();
+	map.on('moveend', () => remember());
 	showMessage('');
 	showInstallHint($('panel'));
 
