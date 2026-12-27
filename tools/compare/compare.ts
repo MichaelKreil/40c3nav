@@ -13,6 +13,7 @@ import { decodePath, project, unproject, type Point, type Venue } from '../../sr
 import { belowFeatures, collection, mainLevel, shapeFeatures, surroundings } from '../../src/geo.ts';
 import { buildStyle } from '../../src/style.ts';
 import { themes } from '../../src/themes.ts';
+import { createImages } from './c3nav.ts';
 import { compare, KINDS, type Kind } from './difference.ts';
 import { createDrawing } from './draw.ts';
 
@@ -22,7 +23,6 @@ const LISTED = 25;
 const MODES = { slider: 'Slider', differences: 'Differences', ours: 'Ours', theirs: 'c3nav' };
 type Mode = keyof typeof MODES;
 
-interface Tiles { mapUpdate: string; size: number; tiles: { level: number; x: number; y: number }[] }
 const load = async (path: string) => {
 	const response = await fetch(path);
 	if (!response.ok || !response.headers.get('content-type')?.includes('json')) throw new Error(`${path} is missing.`);
@@ -30,45 +30,39 @@ const load = async (path: string) => {
 };
 
 async function start(): Promise<void> {
-	const [packed, index]: [Venue, Tiles] = await Promise.all([load('/venue.json'), load('/data/tiles/index.json')]);
+	const packed: Venue = await load('/venue.json');
 	// The page shows our own shapes itself, because they can change here.
 	const venue: Venue = { ...packed, edits: undefined };
 	const { projection } = venue;
 	const scheme = themes.find((t) => t.id === 'c3nav')!.light;
 	const shapes = shapeFeatures(venue);
-	const floors = venue.levels.filter((l) => index.tiles.some((t) => t.level === l.id));
+	const floors = venue.levels.filter((l) => !l.parent);
 	let level = venue.initialLevel;
 	let mode: Mode = 'slider';
 
 	const style = buildStyle(scheme, {});
-	const plain: StyleSpecification = { ...style, layers: style.layers.filter((l) => l.type !== 'symbol') };
-	const options = {
-		bearing: projection.bearing, center: project(projection, ...projection.center), zoom: 16, maxZoom: 22, pixelRatio: 1,
-		attributionControl: false as const, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
-	};
-	const ours = new MapLibre({ container: 'ours', style: plain, ...options });
-	const theirs = new MapLibre({
-		container: 'theirs', ...options,
-		style: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': scheme.map.ground } }] },
+	const plain: StyleSpecification = { ...style, layers: style.layers.filter((l) => l.type !== 'symbol' && !l.id.endsWith('-pattern')) };
+	const ours = new MapLibre({
+		container: 'ours', style: plain,
+		// c3nav's images cannot be tilted.
+		bearing: projection.bearing, center: project(projection, ...projection.center), zoom: 16, maxZoom: 22, maxPitch: 0,
+		attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
 	});
-	Object.assign(window, { ours, theirs });
-	ours.on('move', () => theirs.jumpTo({ center: ours.getCenter(), zoom: ours.getZoom(), bearing: ours.getBearing(), pitch: ours.getPitch() }));
-	await Promise.all([ours.once('style.load'), theirs.once('style.load')]);
+	await ours.once('style.load');
 
-	const corner = (x: number, y: number) => project(projection, x, y);
-	for (const { level: floor, x, y } of index.tiles) {
-		const id = `${floor}/${x}_${y}`;
-		const [west, north, s] = [x * index.size, -y * index.size, index.size];
-		theirs.addSource(id, {
-			type: 'image', url: new URL(`/data/tiles/${id}.webp`, location.href).href,
-			coordinates: [corner(west, north), corner(west + s, north), corner(west + s, north - s), corner(west, north - s)],
-		});
-		theirs.addLayer({ id, type: 'raster', source: id, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } });
-	}
+	const metresPerPixel = () => {
+		const [[ax, ay], [bx, by]] = [[0, 0], [100, 0]].map((p) => ours.unproject(p as Point)).map(({ lng, lat }) => unproject(projection, lng, lat));
+		return Math.hypot(bx - ax, by - ay) / 100;
+	};
+	const theirs = createImages($<HTMLCanvasElement>('theirs'), ours, projection, scheme.map.ground, metresPerPixel, () => {
+		theirs.draw();
+		update();
+	});
+	ours.on('move', theirs.draw);
 
 	function showFloor(): void {
 		ours.getSource<GeoJSONSource>('shapes')!.setData(collection([...shapes.filter((f) => f.properties!.level === level), ...belowFeatures(packed, level), ...drawing.features(level)]));
-		for (const t of index.tiles) theirs.setLayoutProperty(`${t.level}/${t.x}_${t.y}`, 'visibility', t.level === level ? 'visible' : 'none');
+		theirs.load(level);
 		update();
 	}
 	const size = () => ({ width: $('maps').clientWidth, height: $('maps').clientHeight });
@@ -77,14 +71,10 @@ async function start(): Promise<void> {
 	}
 
 	const canvas = $<HTMLCanvasElement>('differences');
-	const metresPerPixel = () => {
-		const [[ax, ay], [bx, by]] = [[0, 0], [100, 0]].map((p) => ours.unproject(p as Point)).map(({ lng, lat }) => unproject(projection, lng, lat));
-		return Math.hypot(bx - ax, by - ay) / 100;
-	};
-	function read(map: MapLibre): ImageData {
+	function read(source: HTMLCanvasElement): ImageData {
 		const { width, height } = size();
 		const context = new OffscreenCanvas(width, height).getContext('2d')!;
-		context.drawImage(map.getCanvas(), 0, 0, width, height);
+		context.drawImage(source, 0, 0, width, height);
 		return context.getImageData(0, 0, width, height);
 	}
 
@@ -93,13 +83,18 @@ async function start(): Promise<void> {
 		[canvas.width, canvas.height] = [width, height];
 		const context = canvas.getContext('2d')!;
 		const image = context.createImageData(width, height);
-		const { share, regions } = compare(read(ours), read(theirs), image, Number($<HTMLInputElement>('limit').value));
+		const { share, regions } = compare(read(ours.getCanvas()), read($<HTMLCanvasElement>('theirs')), image, Number($<HTMLInputElement>('limit').value));
 		context.putImageData(image, 0, 0);
 		const area = metresPerPixel() ** 2;
 		$('summary').textContent = `${(share * 100).toFixed(1)} % of this view differs. The largest differences:`;
-		$('list').replaceChildren(...regions.slice(0, LISTED).map((r) => {
+		const inMetres = regions.map((r) => {
 			const { lng, lat } = ours.unproject([r.x, r.y]);
-			const middle = unproject(projection, lng, lat);
+			return { ...r, middle: unproject(projection, lng, lat) };
+		});
+		// For scripts that go through the whole map.
+		Object.assign(window, { ours, differences: { share, metresPerPixel: Math.sqrt(area), regions: inMetres } });
+		$('list').replaceChildren(...inMetres.slice(0, LISTED).map((r) => {
+			const { middle } = r;
 			const { near, room } = surroundings(venue, level, middle);
 			const text = `${Math.round(r.size * area)} m² ${KINDS[r.kind].text}${near || room ? `, ${near ? `near ${near.en}` : `in ${room!.en}`}` : ''} (${middle.map((v) => v.toFixed(0)).join(', ')})`;
 			const [w, h] = [r.width * Math.sqrt(area) / 2, r.height * Math.sqrt(area) / 2];
@@ -128,12 +123,19 @@ async function start(): Promise<void> {
 		$('limit-value').textContent = $<HTMLInputElement>('limit').value;
 		$('slider').hidden = $('edge').hidden = mode !== 'slider';
 		$('edge').style.left = `${split}%`;
-		$('ours').style.clipPath = mode === 'slider' ? `inset(0 0 0 ${split}%)` : '';
-		$('ours').style.opacity = mode === 'theirs' ? '0' : '1';
+		$('theirs').style.clipPath = mode === 'slider' ? `inset(0 ${100 - split}% 0 0)` : '';
+		$('theirs').style.opacity = mode === 'slider' || mode === 'theirs' ? '1' : '0';
 		canvas.hidden = true;
 		waiting = window.setTimeout(() => {
-			if (!ours.loaded() || !theirs.loaded() || ours.isMoving() || drawing.isBusy()) return update();
-			calculate();
+			if (!ours.loaded() || !theirs.isComplete() || ours.isMoving() || drawing.isBusy()) return update();
+			const missing = theirs.failed();
+			$('source').textContent = `Our data is from ${new Date(venue.fetchedAt).toLocaleString('en-GB')}, c3nav's images are at most an hour old.${missing ? ` ${missing} images could not be loaded.` : ''}`;
+			if (theirs.hasImages()) calculate();
+			else {
+				$('summary').textContent = 'c3nav has no images of this floor here.';
+				$('list').replaceChildren();
+				document.body.dataset.done = String(Number(document.body.dataset.done ?? 0) + 1);
+			}
 			canvas.hidden = mode !== 'differences';
 		}, 250);
 	}
@@ -179,9 +181,11 @@ async function start(): Promise<void> {
 	}
 	$('legend').replaceChildren(...(Object.keys(KINDS) as Kind[]).flatMap((k) => [mark(k), new Text(KINDS[k].text), element('br')]));
 	$('split').oninput = $('limit').oninput = update;
-	ours.on('moveend', update);
+	ours.on('moveend', () => {
+		theirs.load(level);
+		update();
+	});
 	ours.on('resize', update);
-	if (index.mapUpdate !== venue.mapUpdate) $('legend').append(element('strong', 'The images and our data are from different versions of the map. Run "npm run data" and "npm run compare" again.'));
 	fit(venue.initialBounds, 10);
 	drawing.update();
 }

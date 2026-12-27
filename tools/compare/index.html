@@ -10,7 +10,9 @@
 		body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 340px; font: 14px/1.4 system-ui, sans-serif; color: #222; }
 		#maps { position: relative; overflow: hidden; background: #dcdcdc; }
 		#maps > * { position: absolute; inset: 0; }
-		#differences, #edge { pointer-events: none; }
+		/* All of the mouse is for our map, which moves the other one. */
+		#maps canvas:not(.maplibregl-canvas), #edge { pointer-events: none; }
+		#maps > canvas { width: 100%; height: 100%; }
 		#edge { width: 2px; background: #e0007f; right: auto; }
 		aside { padding: 14px; overflow-y: auto; border-left: 1px solid #ccc; }
 		h1 { margin: 0 0 8px; font-size: 18px; }
@@ -30,8 +32,8 @@
 </head>
 <body>
 	<div id="maps">
-		<div id="theirs"></div>
 		<div id="ours"></div>
+		<canvas id="theirs"></canvas>
 		<canvas id="differences"></canvas>
 		<div id="edge"></div>
 	</div>
@@ -49,6 +51,7 @@
 		</fieldset>
 		<p id="summary">Loading…</p>
 		<p id="legend"></p>
+		<p id="source"></p>
 		<ol id="list"></ol>
 	</aside>
 </body>

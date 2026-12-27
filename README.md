@@ -48,7 +48,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
 | Link preview | `scripts/preview-image.ts` | `public/preview.png`: a picture of the map, renewed by hand with `npm run preview-image` |
-| Compare | `scripts/tiles.ts`, `tools/compare/` | An internal page that shows differences to c3nav's images, see below |
+| Compare | `tools/compare/` | An internal page that shows differences to c3nav's images, see below |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
 
 - **Format:** described in `src/format.ts`. Raise its number after an incompatible change.
@@ -71,7 +71,8 @@ The line is dotted where the exact way to a place is not known. Travel times ass
 
 ## Comparing with c3nav
 
-`npm run compare` downloads c3nav's map images (about 1 MB) and opens a page that puts them next to our map, with a slider,
+`npm run compare` opens a page that puts c3nav's map images next to our map, up to 3 cm per pixel. Only the visible ones
+are loaded, and they stay in `data/c3nav-tiles/` for an hour before c3nav is asked for changes. There is a slider,
 the differences in colour, and a list of the largest ones. It shows mistakes in our data and in the c3nav theme. What is
 left are mostly inner walls and closed rooms, which c3nav does not give to guests. The page and the images are not published. Walls and doors must not be traced from the images, see [ROADMAP.md](ROADMAP.md).
 
