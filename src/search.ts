@@ -1,4 +1,5 @@
 import type { Location } from './format.ts';
+import { isUnnamed } from './geo.ts';
 
 /** Without accents, because the visitor does not have to know or type them. */
 const plain = (text: string) =>
@@ -12,8 +13,6 @@ const SYNONYMS: Record<string, string> = {
 	restaurant: 'food catering essen',
 	local_hospital: 'first aid cert medic erste hilfe',
 };
-/** Rooms without a name have a number instead. */
-const UNNAMED = /^Space \d+$/;
 
 const RESULTS = 30;
 
@@ -43,7 +42,7 @@ export function createSearch(locations: Location[]): Search {
 				accents: accented(names.join(' ')),
 				synonyms: SYNONYMS[location.icon ?? ''] ?? '',
 				rest: plain(`${location.search ?? ''} ${location.subtitle ?? ''}`),
-				unnamed: UNNAMED.test(location.en),
+				unnamed: isUnnamed(location),
 			};
 		});
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { joinRoutes, type RouteAnswer } from '../scripts/network.ts';
 import { encodePath, type Location, type Point, type Venue } from '../src/format.ts';
+import { surroundings } from '../src/geo.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey } from '../src/route.ts';
 
 const place = (id: number, type: Location['type'], level: number, en: string, more: Partial<Location> = {}): Location => ({ id, type, level, tier: 'minor', en, ...more });
@@ -103,4 +104,17 @@ test('collected routes become one network', () => {
 	]);
 	assert.deepEqual(network.nodes, [[1, 7, 10, 0, 0], [2, 7, 0, 0, 0], [3, 8, 20, 0, 0]]);
 	assert.deepEqual(network.edges, [[1, 2, 0], [1, 3, 2]]);
+});
+
+test('a position is described by the nearest place on the same floor', () => {
+	const names = (level: number, x: number, y: number) => {
+		const { near, room } = surroundings({ ...venue, rooms: [[1, [encodePath([[0, -5], [200, -5], [200, 30], [0, 30], [0, -5]], true)], 10]] }, level, [x, y]);
+		return [near?.en, room?.en];
+	};
+	assert.deepEqual(names(1, 50, 10), ['Habitat', 'Hall'], 'inside');
+	assert.deepEqual(names(1, 58, 10), ['Habitat', 'Hall'], 'next to it');
+	assert.deepEqual(names(1, 100, 10), [undefined, 'Hall'], 'too far away');
+	assert.deepEqual(names(3, 61, 4), ['Sofa', undefined], 'another floor');
+	assert.equal(stopAtPoint(venue, 1, [58, 10]).name, 'Point near Habitat');
+	assert.equal(stopFromKey(venue, '1:300:300')?.name, 'Point on the map');
 });

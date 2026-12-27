@@ -1,6 +1,6 @@
 /** Calculates routes in the browser, so that they also work offline. */
 import { decodePath, WAYS, type Location, type Point, type Venue, type Way } from './format.ts';
-import { mainLevel } from './geo.ts';
+import { mainLevel, surroundings } from './geo.ts';
 import { createFloor, type Floor, type Target, type Walk } from './floor.ts';
 import { inside, nearestOn } from './geometry.ts';
 import { planOf } from './plan.ts';
@@ -64,10 +64,12 @@ export function stopAtLocation(venue: Venue, location: Location): Stop {
 	};
 }
 
-export function stopAtPoint(venue: Venue, level: number, [x, y]: Point, near?: Location): Stop {
+export function stopAtPoint(venue: Venue, level: number, [x, y]: Point): Stop {
+	const { near, room } = surroundings(venue, level, [x, y]);
+	const place = near ?? room;
 	const position = `${x.toFixed(1)}:${y.toFixed(1)}`;
 	return {
-		name: near ? `Point near ${near.en}` : 'Point on the map',
+		name: place ? `Point ${near ? 'near' : 'in'} ${place.en}` : 'Point on the map',
 		level,
 		shapes: [[[x, y]]],
 		key: `${level}:${position}`,

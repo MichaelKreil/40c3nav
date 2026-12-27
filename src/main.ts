@@ -7,13 +7,14 @@ import { keepUpdated, loadVenue } from './data.ts';
 import { floorButtons, routeFeatures, tripCard, type Trip } from './directions.ts';
 import { element } from './dom.ts';
 import { CATEGORIES, decodePath, project, unproject, type Category, type Location, type Point, type Venue } from './format.ts';
-import { collection, iconId, labelFeatures, mainLevel, shapeFeatures } from './geo.ts';
+import { collection, iconId, labelFeatures, mainLevel, shapeFeatures, surroundings } from './geo.ts';
 import icons from './icons.json';
 import { showInstallHint } from './install.ts';
 import { prepareOffline } from './offline.ts';
+import { onLongPress, pinCard, pinMarker, type Pin } from './pin.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch } from './search.ts';
-import { placeHash, routeHash, shareButton } from './share.ts';
+import { pinHash, placeHash, routeHash, shareButton } from './share.ts';
 import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
 import { talkSection } from './talks.ts';
 import { patternImage } from './patterns.ts';
@@ -103,6 +104,10 @@ async function start(): Promise<void> {
 	/** Set while the visitor asks for directions. */
 	let trip: Trip | undefined;
 	let buttons: Marker[] = [];
+	let pin: Pin | undefined;
+	/** Whether the card shows the pin. The pin itself stays on the map until it is removed. */
+	let pinOpen = false;
+	let marker: Marker | undefined;
 
 	const lngLat = (x: number, y: number) => project(data.venue.projection, x, y);
 
@@ -171,6 +176,7 @@ async function start(): Promise<void> {
 		);
 		drawSelection();
 		drawRoute();
+		drawPin();
 	}
 
 	function setLevel(id: number): void {
@@ -188,6 +194,34 @@ async function start(): Promise<void> {
 		setData('route', trip?.route ? routeFeatures(trip.route, level, projection) : []);
 		for (const button of buttons) button.remove();
 		buttons = trip?.route ? floorButtons(map, trip.route, level, data.floors, projection, setLevel) : [];
+	}
+
+	function drawPin(): void {
+		marker?.remove();
+		marker = pin?.stop.level === level ? pinMarker(map, pin, data.venue.projection, openPin) : undefined;
+	}
+
+	function setPin(stop: Stop, own: boolean): void {
+		const [point] = stop.shapes[0];
+		const { near, room } = surroundings(data.venue, stop.level, point);
+		const floor = data.floors.find((f) => f.id === stop.level)?.title;
+		const where = [near && `Near ${near.en}`, room?.en, floor].filter(Boolean).join(', ');
+		pin = { stop, where, own };
+		openPin();
+		drawPin();
+	}
+	function openPin(): void {
+		if (!pin) return;
+		select(undefined, false);
+		pinOpen = true;
+		drawCard();
+		// The state survives a reload of the page, but is not part of a link.
+		history.replaceState({ ownPin: pin.own }, '', pinHash(pin.stop));
+	}
+	function removePin(): void {
+		pin = undefined;
+		drawPin();
+		select(undefined, false);
 	}
 
 	/** Asks for the start of a route. */
@@ -213,6 +247,7 @@ async function start(): Promise<void> {
 
 	function select(location: Location | undefined, move: boolean): void {
 		selected = location;
+		pinOpen = false;
 		if (trip) {
 			trip = undefined;
 			query.placeholder = PLACEHOLDER;
@@ -232,14 +267,22 @@ async function start(): Promise<void> {
 
 	function drawCard(): void {
 		card.replaceChildren();
-		card.hidden = !selected && !trip;
+		card.hidden = !selected && !trip && !pinOpen;
 		if (trip) {
 			const { from, to } = trip;
 			card.append(...tripCard(trip, data.floors, {
-				close: () => select(to.location, false),
+				close: () => (to.key === pin?.stop.key ? openPin() : select(to.location, false)),
 				swap: () => from && showRoute(to, from),
 				restart: () => askForStart(to),
 				say: showBriefly,
+				fromPin: pin?.own && pin.stop.key !== to.key ? () => pin && showRoute(pin.stop, to) : undefined,
+			}));
+			return;
+		}
+		if (pinOpen && pin) {
+			const { stop } = pin;
+			card.append(...pinCard(pin, {
+				close: () => select(undefined, false), directions: () => askForStart(stop), remove: removePin, say: showBriefly,
 			}));
 			return;
 		}
@@ -279,7 +322,7 @@ async function start(): Promise<void> {
 		if (query.value.trim() && !found.length) results.append(element('li', 'Nothing found.', { className: 'empty' }));
 		results.hidden = !query.value.trim();
 		clear.hidden = !query.value;
-		card.hidden = !results.hidden || (!selected && !trip);
+		card.hidden = !results.hidden || (!selected && !trip && !pinOpen);
 	}
 	function clearSearch(): void {
 		query.value = '';
@@ -348,8 +391,13 @@ async function start(): Promise<void> {
 			.find(({ location }) => location !== undefined);
 		if (!trip) return select(hit?.location, false);
 		// A symbol means the place, anything else the exact position.
-		const point = unproject(data.venue.projection, event.lngLat.lng, event.lngLat.lat);
-		showRoute(hit?.isLabel ? stopAtLocation(data.venue, hit.location!) : stopAtPoint(data.venue, level, point, hit?.location), trip.to);
+		showRoute(hit?.isLabel ? stopAtLocation(data.venue, hit.location!) : stopAt(event.lngLat), trip.to);
+	});
+	const stopAt = ({ lng, lat }: LngLat) => stopAtPoint(data.venue, level, unproject(data.venue.projection, lng, lat));
+	onLongPress(map, ({ lngLat }) => {
+		if (trip?.from) return;
+		if (trip) showRoute(stopAt(lngLat), trip.to);
+		else setPin(stopAt(lngLat), true);
 	});
 	for (const layer of [...labelLayers, 'areas']) {
 		map.on('mouseenter', layer, () => (map.getCanvas().style.cursor = 'pointer'));
@@ -357,11 +405,21 @@ async function start(): Promise<void> {
 	}
 
 	const openHash = () => {
+		const [, key] = /^#pin=(.+)$/.exec(window.location.hash) ?? [];
+		const shared = key && stopFromKey(data.venue, key);
+		if (shared && !shared.location) {
+			level = shared.level;
+			setPin(shared, history.state?.ownPin === true);
+			drawLevel();
+			return fit(around(shared.shapes[0][0]), false);
+		}
 		const [, from, to] = /^#route=(.+)\/(.+)$/.exec(window.location.hash)?.map((key) => stopFromKey(data.venue, key)) ?? [];
 		if (from && to) return showRoute(from, to);
 		const linked = data.byId.get(Number(window.location.hash.slice(1)));
 		if (linked) select(linked, true);
 	};
+	/** Enough surroundings to recognise a position. */
+	const around = ([x, y]: Point): Point[] => [[x - 20, y - 20], [x + 20, y + 20]];
 	window.addEventListener('hashchange', openHash);
 	drawLevel();
 	drawStatus();

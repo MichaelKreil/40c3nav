@@ -5,6 +5,8 @@ import type { Stop } from './route.ts';
 /** The part of the address after the #, see openHash() in main.ts. */
 export const placeHash = (id: number) => `#${id}`;
 export const routeHash = (from: Pick<Stop, 'key'>, to: Pick<Stop, 'key'>) => `#route=${from.key}/${to.key}`;
+/** The position is only in the link. No server gets to know it, because browsers do not send this part of an address. */
+export const pinHash = ({ key }: Pick<Stop, 'key'>) => `#pin=${key}`;
 
 /** Without anything else that is in the address of the page, like the tracking codes of social networks. */
 export const linkTo = (hash: string, page: string) => new URL(`./${hash}`, page).href;

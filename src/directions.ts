@@ -21,7 +21,7 @@ const metres = (distance: number) => `${Math.max(5, Math.round(distance / 5) * 5
 /** The floors in the order of the route, without repetitions. */
 const floorsOf = (route: Route) => route.parts.map((p) => p.level).filter((level, i, all) => level !== all[i - 1]);
 
-export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; swap(): void; restart(): void; say(text: string): void }): Node[] {
+export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; swap(): void; restart(): void; say(text: string): void; fromPin?(): void }): Node[] {
 	const close = element('button', '×', { type: 'button', className: 'close', onclick: actions.close });
 	close.setAttribute('aria-label', 'Close directions');
 	if (!trip.from) {
@@ -29,6 +29,7 @@ export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; 
 			close,
 			element('h2', 'Where are you?'),
 			element('span', `Search for a place near you, or tap your position on the map. The route leads to ${trip.to.name}.`, { className: 'subtitle' }),
+			...(actions.fromPin ? [element('p', '', {}, element('button', 'Start at my pin', { type: 'button', className: 'secondary', onclick: actions.fromPin }))] : []),
 		];
 	}
 
