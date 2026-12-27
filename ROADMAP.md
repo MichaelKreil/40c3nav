@@ -1,11 +1,5 @@
 # Later versions
 
-## Fewer buttons on phones
-
-In Safari on an iPhone, there is not enough height for the floors, the pin button and the map controls below each other, so
-the pin button sits in the middle of the map. The controls for zooming and turning could go, because two fingers do the
-same. Open question: without the compass, a turned or tilted map needs another way back.
-
 ## Step-free routes
 
 Routes avoid elevators, like c3nav's default. A switch for step-free routes needs the paths to all elevators and ramps,

@@ -1,4 +1,4 @@
-import { LngLat, Map as MapLibre, NavigationControl, setWorkerUrl, type GeoJSONSource, type Marker } from 'maplibre-gl';
+import { LngLat, Map as MapLibre, setWorkerUrl, type GeoJSONSource, type Marker } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
@@ -155,8 +155,8 @@ async function start(): Promise<void> {
 			compact: window.innerWidth <= 800,
 		},
 	});
-	map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
-	const setPinButton = pinButton(map, () => setPlacing(!placing));
+	const setPinButton = pinButton(() => setPlacing(!placing));
+	$('levels').before(setPinButton);
 
 	function fit(points: Point[], animate = true): void {
 		const size = screenSize();

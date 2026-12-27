@@ -85,24 +85,26 @@ button, input { font: inherit; color: inherit; }
 .pin circle { fill: var(--onAccent); }
 .placing canvas { cursor: crosshair !important; }
 
-.set-pin button {
-	display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px;
+/* Below the button for the colours */
+#set-pin {
+	position: absolute; z-index: 1; top: calc(54px + var(--top)); right: var(--right);
+	display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 10px;
 	background: var(--surface); box-shadow: 0 1px 6px #0004; cursor: pointer;
 }
-.set-pin button:hover { background: var(--hover); }
-.set-pin button[aria-pressed='true'] { background: var(--accent); }
-.set-pin svg { width: 20px; height: 27px; }
-.set-pin path { fill: none; stroke: var(--ink); stroke-width: 3; }
-.set-pin circle { fill: var(--ink); }
-.set-pin button[aria-pressed='true'] path { stroke: var(--onAccent); }
-.set-pin button[aria-pressed='true'] circle { fill: var(--onAccent); }
+#set-pin:hover { background: var(--hover); }
+#set-pin[aria-pressed='true'] { background: var(--accent); }
+#set-pin svg { width: 20px; height: 27px; }
+#set-pin path { fill: none; stroke: var(--ink); stroke-width: 3; }
+#set-pin circle { fill: var(--ink); }
+#set-pin[aria-pressed='true'] path { stroke: var(--onAccent); }
+#set-pin[aria-pressed='true'] circle { fill: var(--onAccent); }
 
 #levels {
 	position: absolute; z-index: 1; right: var(--right); top: 50%; transform: translateY(-50%);
 	display: flex; flex-direction: column-reverse;
 	background: var(--surface); border-radius: 10px; box-shadow: 0 1px 6px #0004; overflow: hidden;
 }
-#levels button { width: 44px; height: 44px; border: 0; background: none; font-weight: 600; cursor: pointer; }
+#levels button { width: 46px; height: 44px; border: 0; background: none; font-weight: 600; cursor: pointer; }
 #levels button:hover { background: var(--hover); }
 #levels button[aria-pressed='true'] { background: var(--accent); color: var(--onAccent); }
 #levels button:focus-visible { outline-offset: -3px; }
@@ -140,11 +142,8 @@ button, input { font: inherit; color: inherit; }
 #colours .auto { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); cursor: pointer; }
 #colours .auto input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 
-/* MapLibre's own controls */
+/* The credits, which are MapLibre's only control here */
 .maplibregl-ctrl-bottom-right { right: env(safe-area-inset-right, 0px) !important; bottom: env(safe-area-inset-bottom, 0px) !important; }
-.maplibregl-ctrl-group { background: var(--surface) !important; }
-.maplibregl-ctrl-group button + button { border-color: var(--line) !important; }
-:root[style*='dark'] .maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1); }
 .maplibregl-ctrl.maplibregl-ctrl-attrib { background: var(--surface) !important; color: var(--muted); }
 .maplibregl-ctrl-attrib a { color: inherit !important; }
 
@@ -152,13 +151,11 @@ button, input { font: inherit; color: inherit; }
 	#panel { max-height: 55dvh; width: calc(100vw - var(--left) - var(--right) - 54px); }
 	/* Above the footer, because there is no space next to it. Closed, it is only a small button. */
 	.maplibregl-ctrl-attrib.maplibregl-compact-show { margin-bottom: 46px !important; }
-	#levels { top: calc(60px + var(--top)); transform: none; }
-}
-/* Small phones: the pin button goes next to the zoom buttons, because there is no space above them */
-@media (max-height: 540px) and (max-width: 600px) {
-	.maplibregl-ctrl-bottom-right .set-pin { margin: 0 51px -44px 0; }
+	#levels { top: calc(108px + var(--top)); transform: none; }
 }
 /* Phones in landscape: too low for all controls on top of each other */
-@media (max-height: 480px) and (min-width: 601px) {
+@media (max-height: 480px) and (orientation: landscape) {
+	#panel { max-width: calc(100vw - var(--left) - var(--right) - 108px); }
 	#levels { top: var(--top); right: calc(54px + var(--right)); transform: none; }
+	.maplibregl-ctrl-attrib.maplibregl-compact-show { margin-bottom: 10px !important; }
 }

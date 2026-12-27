@@ -44,13 +44,11 @@ export function pinMarker(map: MapLibre, { stop, own }: Pin, projection: Project
 	return new Marker({ element: button, anchor: 'bottom' }).setLngLat(project(projection, ...stop.shapes[0][0])).addTo(map);
 }
 
-/** A button above the zoom buttons, because nothing on the map tells that one can press long. */
-export function pinButton(map: MapLibre, onclick: () => void): HTMLButtonElement {
-	const button = element('button', '', { type: 'button', title: 'Set a pin', onclick });
+/** Nothing on the map tells that one can press long, hence a button. */
+export function pinButton(onclick: () => void): HTMLButtonElement {
+	const button = element('button', '', { type: 'button', id: 'set-pin', title: 'Set a pin', onclick });
 	button.innerHTML = SYMBOL;
 	button.setAttribute('aria-label', button.title);
-	const group = element('div', '', { className: 'maplibregl-ctrl set-pin' }, button);
-	map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'bottom-right');
 	return button;
 }
 
