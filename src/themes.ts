@@ -4,7 +4,7 @@ import type { Pattern } from './patterns.ts';
 
 export type Mode = 'light' | 'dark';
 
-/** A colour scheme covers the base map, the venue and the controls. All colours are #rrggbb. */
+/** A colour scheme covers the base map, the venue and the controls. All colours are #rrggbb, only lines can be transparent. */
 export interface Scheme {
 	basemap: Pick<OsmOptions, 'theme' | 'recolor'>;
 	map: {
@@ -28,6 +28,10 @@ export interface Scheme {
 		categories: Record<Category, { fill: string; icon: string }>;
 		/** Drawn over the fill, for schemes with too few colours. */
 		patterns?: Record<Category, Pattern>;
+		/** Everything that nobody can enter is filled, so that walls need no thick lines. Outdoor areas are like rooms. */
+		solid?: true;
+		/** Places have the colours that c3nav gives them. Without one, the place below is visible. */
+		c3nav?: true;
 	};
 	ui: { surface: string; ink: string; muted: string; line: string; hover: string; accent: string; onAccent: string };
 }
@@ -90,6 +94,20 @@ function faded(mode: Mode, color: string, amount: number): Scheme['basemap'] {
 	return { theme: mode === 'dark' ? 'gray-dark' : 'gray', recolor: { saturate: -1, blend: { color, amount } } };
 }
 
+/** c3nav's colours of the places. Some categories contain several of its groups, then this is the most common one. */
+const C3NAV: Record<Category, string> = {
+	help: '#ffb0af', medical: '#e7514d', stage: '#d3ccff', sessions: '#a0f998', social: '#d3abe3', food: '#c9eddb', service: '#99ceff',
+	toilet: '#faf0c7', project: '#ffddba', assembly: '#e6e6e6', team: '#d6d6d6', transit: '#00ffff', quiet: '#398cd9',
+};
+/** The same hue with another saturation and lightness, both in percent. Greys stay grey. */
+function shade(color: string, saturation: number, lightness: number): string {
+	const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+	const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+	if (max === min) return hsl(0, 0, lightness);
+	const hue = max === r ? (g - b) / (max - min) : max === g ? 2 + (b - r) / (max - min) : 4 + (r - g) / (max - min);
+	return hsl((hue * 60 + 360) % 360, saturation, lightness);
+}
+
 /** Eight rows of eight dots for each category, from quiet to eye-catching. */
 const DITHER: Record<Category, number[]> = {
 	team: [0x80, 0, 0, 0, 0x08, 0, 0, 0],
@@ -138,6 +156,33 @@ export const themes: Theme[] = [
 				selected: '#b79cff', categories: colorful([42, 25], [70, 70]),
 			},
 			ui: { surface: '#22222b', ink: '#f0f0f5', muted: '#a9a9ba', line: '#3b3b49', hover: '#32323f', accent: '#b79cff', onAccent: '#1a1030' },
+		},
+	},
+	{
+		// The light map has the colours of c3nav's map images, and the controls those of its "40C3" themes. c3nav has no
+		// dark map, so that one is made from the same hues.
+		id: 'c3nav', name: 'c3nav', font: `Hack, ${TERMINAL}`,
+		light: {
+			basemap: faded('light', '#dcdcdc', 1),
+			map: {
+				ground: '#dcdcdc', hall: '#aaaaaa', wall: '#666666', room: '#efefef', roomLine: '#666666',
+				area: '#efefef', areaLine: 'transparent', obstacle: '#b7b7b7', obstacleLine: '#a4a4a4', column: '#828282',
+				hole: '#bebebe', stairs: '#8c8c8c', text: '#031202', halo: '#ffffff', icon: '#584744', iconInk: '#ffffff',
+				selected: '#3b5831', solid: true, c3nav: true,
+				categories: perCategory((c) => ({ fill: C3NAV[c], icon: shade(C3NAV[c], 45, 32) })),
+			},
+			ui: { surface: '#dfeed5', ink: '#031202', muted: '#4a5f41', line: '#a9c4a0', hover: '#cbe2bd', accent: '#3b5831', onAccent: '#ffffff' },
+		},
+		dark: {
+			basemap: faded('dark', '#0f120e', 1),
+			map: {
+				ground: '#0f120e', hall: '#363b34', wall: '#8b9487', room: '#1c201b', roomLine: '#8b9487',
+				area: '#1c201b', areaLine: 'transparent', obstacle: '#454b42', obstacleLine: '#636b5f', column: '#7a8276',
+				hole: '#0f120e', stairs: '#6c7468', text: '#f1f7ec', halo: '#0f120e', icon: '#b6c4ae', iconInk: '#0f120e',
+				selected: '#75b54b', solid: true,
+				categories: perCategory((c) => (c === 'assembly' ? { fill: '#282d26', icon: '#a9b8a2' } : { fill: shade(C3NAV[c], 38, 26), icon: shade(C3NAV[c], 60, 74) })),
+			},
+			ui: { surface: '#031202', ink: '#dfeed5', muted: '#8fb893', line: '#3b5831', hover: '#17330f', accent: '#75b54b', onAccent: '#031202' },
 		},
 	},
 	{

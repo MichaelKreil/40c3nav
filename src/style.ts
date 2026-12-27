@@ -27,6 +27,11 @@ function basemapStyle(scheme: Scheme): StyleSpecification {
 	const style = osm({ ...scheme.basemap, urls: { base: TILE_SERVER }, projection: 'mercator', sky: false });
 	// Shops and house numbers of the city would compete with the venue's own labels.
 	const layers = style.layers.filter((l) => !/^(poi-|label-address|marking-)/.test(l.id));
+	// A theme without a street map has everything in the colour of the ground. Patterns are images, so they have to go
+	// separately. They all have an opacity in the other themes, which brings them back.
+	if (scheme.basemap.recolor?.blend?.amount === 1) {
+		for (const l of layers) if (l.type === 'fill' && l.paint?.['fill-pattern']) l.paint['fill-opacity'] = 0;
+	}
 	return { ...style, layers };
 }
 
@@ -59,8 +64,10 @@ export function buildStyle(scheme: Scheme, basemap: Record<string, SourceSpecifi
 
 function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 	const kind = (name: string): ExpressionSpecification => ['==', ['get', 'kind'], name];
-	const byCategory = (otherwise: string) =>
-		['match', ['get', 'category'], ...CATEGORIES.flatMap((k) => [k, c.categories[k].fill]), otherwise] as unknown as ExpressionSpecification;
+	const byCategory = (otherwise: string, own: string) =>
+		(c.c3nav
+			? ['to-color', ['get', 'color'], own]
+			: ['match', ['get', 'category'], ...CATEGORIES.flatMap((k) => [k, c.categories[k].fill]), otherwise]) as unknown as ExpressionSpecification;
 	const width = (at15: number, at21: number): ExpressionSpecification =>
 		['interpolate', ['exponential', 2], ['zoom'], 15, at15, 21, at21];
 
@@ -71,7 +78,7 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		},
 		{
 			id: 'rooms', type: 'fill', source: 'shapes', filter: kind('room'),
-			paint: { 'fill-color': byCategory(c.room), 'fill-opacity': ['case', ['has', 'outside'], 0.3, 1] },
+			paint: { 'fill-color': byCategory(c.room, c.room), 'fill-opacity': ['case', ['has', 'outside'], c.solid ? 1 : 0.3, 1] },
 		},
 		{
 			id: 'rooms-pattern', type: 'fill', source: 'shapes', filter: ['all', kind('room'), ['has', 'category']],
@@ -79,14 +86,14 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		},
 		{ id: 'holes', type: 'fill', source: 'shapes', filter: kind('hole'), paint: { 'fill-color': c.hole } },
 		{ id: 'ramps', type: 'fill', source: 'shapes', filter: kind('ramp'), paint: { 'fill-color': c.area } },
-		{ id: 'areas', type: 'fill', source: 'shapes', filter: kind('area'), paint: { 'fill-color': byCategory(c.area) } },
+		{ id: 'areas', type: 'fill', source: 'shapes', filter: kind('area'), paint: { 'fill-color': byCategory(c.area, 'transparent') } },
 		{
 			id: 'areas-pattern', type: 'fill', source: 'shapes', filter: ['all', kind('area'), ['has', 'category']],
 			paint: { 'fill-pattern': ['concat', 'pattern/', ['get', 'category']] },
 		},
 		{
 			id: 'rooms-line', type: 'line', source: 'shapes', filter: ['all', kind('room'), ['!', ['has', 'outside']]],
-			paint: { 'line-color': c.roomLine, 'line-width': width(0.4, 3) },
+			paint: { 'line-color': c.roomLine, 'line-width': c.solid ? width(0.3, 1.5) : width(0.4, 3) },
 		},
 		{
 			id: 'areas-line', type: 'line', source: 'shapes', filter: kind('area'), minzoom: 16.5,
@@ -110,7 +117,7 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		{
 			id: 'walls', type: 'line', source: 'shapes', filter: kind('hall'),
 			layout: { 'line-join': 'round' },
-			paint: { 'line-color': c.wall, 'line-width': width(1.2, 10) },
+			paint: { 'line-color': c.wall, 'line-width': c.solid ? width(0.8, 2) : width(1.2, 10) },
 		},
 		{
 			id: 'selected-fill', type: 'fill', source: 'selected',

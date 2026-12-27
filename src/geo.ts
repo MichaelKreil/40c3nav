@@ -62,6 +62,7 @@ export function shapeFeatures(venue: Venue): Feature[] {
 			const properties: Record<string, unknown> = { kind, level: levels.get(level), id };
 			const location = locations.get(id);
 			if (location?.category) properties.category = location.category;
+			if (location?.color) properties.color = location.color;
 			if (location?.outside) properties.outside = true;
 			return { type: 'Feature', geometry, properties };
 		});

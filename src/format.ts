@@ -31,6 +31,8 @@ export interface Location {
 	slug?: string;
 	icon?: string;
 	category?: Category;
+	/** c3nav's colour for it, #rrggbb. Only its own theme uses it. */
+	color?: string;
 	/** Short label, if it differs from the title. */
 	label?: string;
 	tier: Tier;

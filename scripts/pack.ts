@@ -72,6 +72,17 @@ function categoryOf(item: any): Category | undefined {
 	return groupCategory(group);
 }
 
+/** The colour that c3nav gives it: from the most important of its groups that has one. */
+function colorOf(item: any): string | undefined {
+	const order = (g: any) => [categories.get(g.category).priority, g.hierarchy, g.priority];
+	const [group] = (item.groups as number[])
+		.map((id) => groups.get(id))
+		// Leaves out a group that is almost transparent.
+		.filter((g) => /^#[0-9a-f]{6}$/i.test(g?.color ?? ''))
+		.sort((a, b) => order(b).map((v, i) => v - order(a)[i]).find((v) => v) ?? 0);
+	return group?.color.toLowerCase();
+}
+
 /** Combines our categories with the label settings that c3nav's editors chose. */
 function tierOf(item: any, category?: Category): Tier {
 	const chosen = item.effective_label_settings;
@@ -119,6 +130,7 @@ function location(item: any, type: Location['type']): Location {
 		slug: item.slug ?? undefined,
 		icon: item.effective_icon ?? undefined,
 		category,
+		color: colorOf(item),
 		label: item.label_override && item.label_override !== en ? item.label_override : undefined,
 		tier: tierOf(item, category),
 		point,
