@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Compare with c3nav</title>
+	<link rel="icon" href="data:,">
+	<style>
+		* { box-sizing: border-box; }
+		body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 340px; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+		#maps { position: relative; overflow: hidden; background: #dcdcdc; }
+		#maps > * { position: absolute; inset: 0; }
+		#differences, #edge { pointer-events: none; }
+		#edge { width: 2px; background: #e0007f; right: auto; }
+		aside { padding: 14px; overflow-y: auto; border-left: 1px solid #ccc; }
+		h1 { margin: 0 0 8px; font-size: 18px; }
+		fieldset { margin: 0 0 10px; padding: 6px 10px; border: 1px solid #ccc; }
+		label { display: inline-block; margin-right: 10px; }
+		input[type=range] { width: 100%; }
+		ol { margin: 0; padding-left: 26px; }
+		li button { padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
+		li button:hover { text-decoration: underline; }
+		i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; }
+		[hidden] { display: none; }
+	</style>
+	<script type="module" src="./compare.ts"></script>
+</head>
+<body>
+	<div id="maps">
+		<div id="theirs"></div>
+		<div id="ours"></div>
+		<canvas id="differences"></canvas>
+		<div id="edge"></div>
+	</div>
+	<aside>
+		<h1>Our map and c3nav's images</h1>
+		<fieldset id="levels"><legend>Floor</legend></fieldset>
+		<fieldset id="modes"><legend>Show</legend></fieldset>
+		<fieldset id="slider"><legend>c3nav | ours</legend><input id="split" type="range" min="0" max="100" value="50"></fieldset>
+		<fieldset><legend>Ignore colours that differ by less than <output id="limit-value"></output></legend><input id="limit" type="range" min="4" max="80" value="24"></fieldset>
+		<p id="summary">Loading…</p>
+		<p id="legend"></p>
+		<ol id="list"></ol>
+	</aside>
+</body>
+</html>
