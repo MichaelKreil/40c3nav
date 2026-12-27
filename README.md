@@ -41,10 +41,12 @@ the map again if c3nav reports a change.
   room, and no doors. Some rooms therefore overlap or are too large. See [ROADMAP.md](ROADMAP.md).
 - **No routing yet.** It is planned for a later version.
 
-## Credits
+## Licence and credits
+
+The code is under the [MIT licence](LICENSE). It does not cover the map data and the icons:
 
 Venue data: c3nav. Street map and hall outlines: © OpenStreetMap contributors (ODbL). Tiles, fonts and base style:
-VersaTiles. Icons: Material Symbols.
+VersaTiles. Icons: Material Symbols by Google (Apache 2.0).
 
 The c3nav maintainers do not accept contributions made with generative AI. This project was written with it, so do not
 submit any of this code there.
