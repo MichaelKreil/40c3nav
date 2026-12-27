@@ -15,7 +15,7 @@ import { onLongPress, pinCard, pinMarker, type Pin } from './pin.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch, type Result } from './search.ts';
 import { pinHash, placeHash, routeHash, shareButton } from './share.ts';
-import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
+import { buildStyle, loadBasemapSources } from './style.ts';
 import { talkSection } from './talks.ts';
 import { patternImage } from './patterns.ts';
 import { createPicker } from './picker.ts';
@@ -24,6 +24,8 @@ import { applyToPage, resolveMode, savedChoice, type Scheme } from './themes.ts'
 setWorkerUrl(workerUrl);
 
 const MAX_ZOOM = 23;
+/** Pixels between a tap and the middle of a symbol that still select it. */
+const REACH = 11;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const query = $<HTMLInputElement>('query');
@@ -391,13 +393,14 @@ async function start(): Promise<void> {
 		// A route stays until it is closed, so that a tap on the way does not lose it.
 		if (trip?.from) return;
 		// Labels win over areas, and areas over the rooms around them.
-		const hit = [labelLayers, ['areas'], ['rooms']]
-			.flatMap((layers) => map.queryRenderedFeatures(event.point, { layers }))
-			.filter((f) => {
-				if (f.geometry.type !== 'Point' || isTextVisible(f.properties.tier, map.getZoom())) return true;
-				// Only the symbol can be clicked, not the place that is kept free for its text.
-				return map.project(f.geometry.coordinates as Point).dist(event.point) < 14;
-			})
+		const { x, y } = event.point;
+		const away = (f: GeoJSON.Feature) => map.project((f.geometry as GeoJSON.Point).coordinates as Point).dist(event.point);
+		const around = map.queryRenderedFeatures([[x - REACH, y - REACH], [x + REACH, y + REACH]], { layers: labelLayers });
+		const hit = [
+			// Small symbols are hard to hit, so the nearest one counts.
+			...around.filter((f) => away(f) < REACH).sort((a, b) => away(a) - away(b)),
+			...[labelLayers, ['areas'], ['rooms']].flatMap((layers) => map.queryRenderedFeatures(event.point, { layers })),
+		]
 			.map((f) => ({ location: data.byId.get(f.properties.id), isLabel: f.geometry.type === 'Point' }))
 			.find(({ location }) => location !== undefined);
 		if (!trip) return select(hit?.location, false);

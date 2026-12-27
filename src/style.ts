@@ -7,21 +7,21 @@ const TILE_SERVER = 'https://tiles.versatiles.org';
 
 /**
  * Zoom levels at which the symbol and the text of each tier appear, and where the label disappears again.
- * Tiers with many labels close together are "dense".
+ * Where many places are close together, the symbols start as small dots and are only at `full` as large as the others.
  * The start view is at about zoom 16 on a computer and 15 on a phone. Later entries win if labels collide.
  */
-const LABELS: { tier: Tier; symbol: number; text: number; end?: number; size: number; dense?: true }[] = [
-	{ tier: 'minor', symbol: 18.4, text: 19.2, size: 11, dense: true },
-	{ tier: 'project', symbol: 18.2, text: 19.2, size: 11, dense: true },
-	{ tier: 'small', symbol: 17.7, text: 18.5, size: 12, dense: true },
+const LABELS: { tier: Tier; symbol: number; full?: number; text: number; end?: number; size: number }[] = [
+	{ tier: 'minor', symbol: 18.2, full: 20, text: 19.2, size: 11 },
+	{ tier: 'project', symbol: 17.8, full: 20, text: 19.2, size: 11 },
+	{ tier: 'small', symbol: 17.3, full: 19.7, text: 18.5, size: 12 },
 	{ tier: 'toilet', symbol: 17, text: 19.2, size: 11 },
 	{ tier: 'habitat', symbol: 16.5, text: 17.2, end: 19.2, size: 14 },
 	{ tier: 'major', symbol: 16.5, text: 17.4, size: 13 },
 	{ tier: 'stage', symbol: 0, text: 0, size: 15 },
 	{ tier: 'hall', symbol: 0, text: 0, end: 18.6, size: 17 },
 ];
-/** Half the zoom range in which a text of a dense tier fades in. */
-const FADE = 0.15;
+/** Size of a symbol that starts as a dot, compared to the image. */
+const DOT = 0.22;
 
 function basemapStyle(scheme: Scheme): StyleSpecification {
 	const style = osm({ ...scheme.basemap, urls: { base: TILE_SERVER }, projection: 'mercator', sky: false });
@@ -148,10 +148,10 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		layout: { 'symbol-sort-key': ['get', 'order'], ...layout },
 		paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.6 },
 	});
-	for (const { tier, symbol, text, end = 24, size, dense } of LABELS) {
+	for (const { tier, symbol, full, text, end = 24, size } of LABELS) {
 		const inTier: ExpressionSpecification = ['==', ['get', 'tier'], tier];
 		const withSymbol: ExpressionSpecification = ['all', inTier, ['has', 'icon']];
-		const icon = { 'icon-image': ['get', 'icon'] as ExpressionSpecification, 'icon-size': Math.min(1, size / 15), 'icon-padding': 0 };
+		const largest = Math.min(1, size / 15);
 		const words = {
 			'text-field': ['get', 'label'] as ExpressionSpecification,
 			'text-font': ['noto_sans_bold'],
@@ -159,35 +159,25 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			'text-max-width': 8,
 			'text-padding': 1,
 		};
-		const beside = {
-			...words,
-			'text-variable-anchor': ['top', 'bottom', 'left', 'right'] as ('top' | 'bottom' | 'left' | 'right')[],
-			'text-radial-offset': 0.95,
-			'text-justify': 'auto' as const,
-		};
-
-		// Without a symbol, the text itself marks the place.
-		layers.push(label(`${tier}-text`, ['all', inTier, ['!', ['has', 'icon']]], text, end, words));
-
-		// With a symbol, the layer of the symbol must stay the same when the text appears. Otherwise MapLibre
-		// fades the symbol out and in again.
-		if (dense) {
-			// The text is there from the start, but invisible. So it keeps its place free, and nothing moves later.
-			const both = label(`${tier}-symbol`, withSymbol, symbol, end, { ...icon, ...beside, 'text-optional': true });
-			const opacity: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], text - FADE, 0, text + FADE, 1];
-			layers.push({ ...both, paint: { ...both.paint, 'text-opacity': opacity } } as LayerSpecification);
-		} else {
-			// There is enough space to always show the symbol, so that the text can never appear without it.
-			layers.push(
-				label(`${tier}-beside`, withSymbol, text, end, beside),
-				label(`${tier}-symbol`, withSymbol, symbol, end, { ...icon, 'icon-allow-overlap': true }),
-			);
-		}
+		layers.push(
+			// Without a symbol, the text itself marks the place.
+			label(`${tier}-text`, ['all', inTier, ['!', ['has', 'icon']]], text, end, words),
+			label(`${tier}-beside`, withSymbol, text, end, {
+				...words,
+				'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+				'text-radial-offset': 0.95,
+				'text-justify': 'auto',
+			}),
+			// Every symbol is always there, only texts make way for each other and for the symbols. The symbols have
+			// their own layer, because otherwise MapLibre fades them out and in again when the text appears.
+			label(`${tier}-symbol`, withSymbol, symbol, end, {
+				'icon-image': ['get', 'icon'],
+				// Grows as fast as the map, so that the distances between the symbols look the same.
+				'icon-size': full ? ['interpolate', ['exponential', 2], ['zoom'], symbol, DOT, full, largest] : largest,
+				'icon-padding': 0,
+				'icon-allow-overlap': true,
+			}),
+		);
 	}
 	return layers;
-}
-
-/** False while the symbol of a label is on its own, although its layer already contains the text. */
-export function isTextVisible(tier: Tier, zoom: number): boolean {
-	return LABELS.some((l) => l.tier === tier && zoom >= l.text);
 }
