@@ -13,7 +13,7 @@ import { showInstallHint } from './install.ts';
 import { prepareOffline } from './offline.ts';
 import { onLongPress, pinCard, pinMarker, type Pin } from './pin.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
-import { createSearch } from './search.ts';
+import { createSearch, type Result } from './search.ts';
 import { pinHash, placeHash, routeHash, shareButton } from './share.ts';
 import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
 import { talkSection } from './talks.ts';
@@ -53,7 +53,7 @@ function prepare(venue: Venue) {
 		floors: venue.levels.filter((l) => !l.parent),
 		shapes: shapeFeatures(venue),
 		labels: labelFeatures(venue),
-		search: createSearch(venue.locations),
+		search: createSearch(venue.locations, venue.levels),
 		route: createRouter(venue),
 	};
 }
@@ -306,13 +306,24 @@ async function start(): Promise<void> {
 		if (fresh && fresh.textContent !== shown.textContent) shown.replaceWith(fresh);
 	}, 15_000);
 
+	/** Distances count from the visitor's own pin, or else from the selected place, or the middle of the visible map. */
+	function find(): Result[] {
+		if (pin?.own) return data.search(query.value, { level: pin.stop.level, point: pin.stop.shapes[0][0] });
+		if (selected?.point) return data.search(query.value, { level: selected.level, point: [selected.point[0] / 100, selected.point[1] / 100] });
+		const { width, height } = screenSize();
+		const { left, right, top, bottom } = paddingFor({ width, height });
+		const { lng, lat } = map.unproject([(left + width - right) / 2, (top + height - bottom) / 2]);
+		return data.search(query.value, { level, point: unproject(data.venue.projection, lng, lat) });
+	}
+
 	function drawResults(): void {
-		const found = data.search(query.value);
+		const found = find();
 		results.replaceChildren(
-			...found.map((l) => {
+			...found.map(({ location: l, distance }) => {
 				const button = element('button', l.en, { type: 'button' });
 				const floor = data.floors.find((f) => f.id === mainLevel(data.venue, l.level));
-				button.append(element('small', l.subtitle ?? floor?.title));
+				const away = pin?.own && distance !== undefined ? `${Math.max(5, Math.round(distance / 5) * 5)} m away · ` : '';
+				button.append(element('small', `${away}${l.subtitle ?? floor?.title}`));
 				button.onclick = () => choose(l);
 				const item = element('li');
 				item.append(button);
@@ -346,8 +357,8 @@ async function start(): Promise<void> {
 	};
 	$<HTMLFormElement>('search').onsubmit = (event) => {
 		event.preventDefault();
-		const first = data.search(query.value)[0];
-		if (first) choose(first);
+		const first = find()[0];
+		if (first) choose(first.location);
 	};
 
 	function drawStatus(): void {

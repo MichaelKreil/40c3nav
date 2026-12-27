@@ -12,7 +12,7 @@ const search = createSearch([
 	place(4, 'Secret', { hidden: true }),
 	place(5, 'Café Größenwahn'),
 ]);
-const ids = (query: string) => search(query).map((l) => l.id);
+const ids = (query: string) => search(query).map((r) => r.location.id);
 
 test('search ranks titles and real toilets first', () => {
 	assert.deepEqual(ids('toilet'), [2, 1]);
@@ -25,7 +25,7 @@ test('search prefers typed accents and starts of words, and lists rooms without 
 		place(1, 'Space 357'), place(2, 'Hackerspace'), place(3, 'spargel overflow'), place(4, 'Komona x Späti Sessions Area'),
 		place(5, 'barebox'), place(6, 'DDoS Bar'), place(7, 'Space 405', { icon: 'wc' }), place(8, 'WC'), place(9, 'Embargo'),
 	]);
-	const names = (query: string) => find(query).map((l) => l.id);
+	const names = (query: string) => find(query).map((r) => r.location.id);
 	assert.equal(names('spä')[0], 4);
 	assert.equal(names('spa\u0308')[0], 4, 'accents can be typed as separate characters');
 	assert.deepEqual(names('spa'), [3, 4, 2, 1, 7]);
@@ -33,6 +33,18 @@ test('search prefers typed accents and starts of words, and lists rooms without 
 	assert.deepEqual(names('bar'), [6, 5, 9], 'whole words, then starts of words, then the rest');
 	assert.equal(names('space 357')[0], 1, 'but they can be found by their number');
 	assert.deepEqual(names('wc').sort(), [7, 8], 'a toilet without a name is still a toilet');
+});
+
+test('equally good results are sorted by distance, and another floor is further away', () => {
+	const toilet = (id: number, level: number, x: number) => place(id, `Restroom ${'x'.repeat(id)}`, { level, icon: 'wc', point: [x * 100, 0] });
+	const levels = [{ id: 1, label: '0', title: '', index: '0' }, { id: 2, label: '0-1', title: '', index: '', parent: 1 }, { id: 3, label: '1', title: '', index: '1' }];
+	const find = createSearch([
+		toilet(1, 1, 300), toilet(2, 3, 5), toilet(3, 1, 40), toilet(4, 2, 70), place(5, 'Restroom fans', { level: 1, point: [0, 0] }), place(6, 'Restroom', { level: 1 }),
+	], levels);
+	const names = (near?: Parameters<typeof find>[1]) => find('restroom', near).map((r) => [r.location.id, r.distance]);
+	assert.deepEqual(names({ level: 1, point: [0, 0] }), [[3, 40], [2, undefined], [4, 70], [1, 300], [6, undefined], [5, 0]]);
+	assert.deepEqual(names({ level: 3, point: [0, 0] }).map(([id]) => id).slice(0, 2), [2, 3]);
+	assert.equal(names()[0][0], 6, 'without a position, short names come first');
 });
 
 test('search ignores case and accents, and leaves out hidden places', () => {

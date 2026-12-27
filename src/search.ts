@@ -1,4 +1,4 @@
-import type { Location } from './format.ts';
+import type { Level, Location, Point } from './format.ts';
 import { isUnnamed } from './geo.ts';
 
 /** Without accents, because the visitor does not have to know or type them. */
@@ -15,8 +15,21 @@ const SYNONYMS: Record<string, string> = {
 };
 
 const RESULTS = 30;
+/** Metres that the way to the next floor counts, compared to places on the same floor. */
+const PER_FLOOR = 50;
 
-export type Search = (query: string) => Location[];
+export interface Position {
+	level: number;
+	/** In metres. */
+	point: Point;
+}
+export interface Result {
+	location: Location;
+	/** Metres in a straight line, only for places on the same floor. */
+	distance?: number;
+}
+/** Equally good matches are sorted by their distance from `near`. */
+export type Search = (query: string, near?: Position) => Result[];
 
 const LETTER = /[\p{L}\p{N}]/u;
 /** 3 if the text contains the phrase as whole words, 2 at the start of a word, 1 anywhere, otherwise 0. */
@@ -31,7 +44,16 @@ function match(text: string, phrase: string): number {
 }
 
 /** Every word of the query has to match; matches in the name count the most. */
-export function createSearch(locations: Location[]): Search {
+export function createSearch(locations: Location[], levels: Level[] = []): Search {
+	const floors = levels.filter((l) => !l.parent).map((l) => l.id);
+	const floorOf = new Map(levels.map((l) => [l.id, floors.indexOf(l.parent ?? l.id)]));
+	const measure = ({ level, point }: Location, near?: Position): { distance?: number; effort: number } => {
+		if (!near || !point) return { effort: near ? Number.MAX_SAFE_INTEGER : 0 };
+		const distance = Math.hypot(point[0] / 100 - near.point[0], point[1] / 100 - near.point[1]);
+		const between = Math.abs((floorOf.get(level) ?? 0) - (floorOf.get(near.level) ?? 0));
+		return { distance: between ? undefined : distance, effort: distance + between * PER_FLOOR };
+	};
+
 	const index = locations
 		.filter((l) => !l.hidden && l.type !== 'level')
 		.map((location) => {
@@ -46,7 +68,7 @@ export function createSearch(locations: Location[]): Search {
 			};
 		});
 
-	return (query) => {
+	return (query, near) => {
 		const phrase = plain(query).trim();
 		if (!phrase) return [];
 		const words = phrase.split(/\s+/);
@@ -64,10 +86,10 @@ export function createSearch(locations: Location[]): Search {
 				if (unnamed && inName < 4 && !asKind) score = -1;
 				// Who types "spä" does not mean "space".
 				if (hasAccents && accents.includes(typed)) score += 10;
-				return [{ location, score }];
+				return [{ location, score, ...measure(location, near) }];
 			})
-			.sort((a, b) => b.score - a.score || a.location.en.length - b.location.en.length)
+			.sort((a, b) => b.score - a.score || a.effort - b.effort || a.location.en.length - b.location.en.length)
 			.slice(0, RESULTS)
-			.map((r) => r.location);
+			.map(({ location, distance }) => ({ location, distance }));
 	};
 }
