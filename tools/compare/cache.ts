@@ -1,7 +1,6 @@
 /**
  * Passes c3nav's map images on to the comparison page and keeps them in data/c3nav-tiles/ for an hour, so that its server
- * has little to do. Afterwards it is only asked whether an image has changed. They are only for this comparison: neither
- * the images nor anything traced from them becomes part of the published map.
+ * has little to do. Afterwards it is only asked whether an image has changed. scripts/walls.ts uses the same images.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { Plugin } from 'vite';

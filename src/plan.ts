@@ -34,7 +34,7 @@ function shareWithin(ring: Point[], others: Point[][]): number {
 export function planOf(venue: Venue, roomId: number, ways: Point[][]): FloorPlan | undefined {
 	const room = venue.rooms.find((s) => s[2] === roomId);
 	if (!room || mainLevel(venue, room[0]) !== room[0]) return undefined;
-	const outline = decodePath(room[1][0], true);
+	const [outline, ...blocks] = room[1].map((path) => decodePath(path, true));
 	if (areaOf(outline) < MIN_AREA) return undefined;
 	const box = boxOf(outline);
 	const isNear = (line: Point[]) => overlap(boxOf(line), box);
@@ -73,6 +73,8 @@ export function planOf(venue: Venue, roomId: number, ways: Point[][]): FloorPlan
 		closed: [
 			...others.map((s) => ({ id: s[2], ring: decodePath(s[1][0], true) })).filter((r) => isNear(r.ring) && isClosed(r.id, r.ring)).map((r) => r.ring),
 			...(isOutside ? halls : []),
+			// Walls and other rooms in the middle of this one.
+			...blocks,
 		],
 		slow: outer(venue.areas.filter(isPassable)),
 		private: outer(venue.areas.filter((s) => categories.get(s[2]) && !isPassable(s))),

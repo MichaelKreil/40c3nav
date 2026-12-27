@@ -57,14 +57,14 @@ export function createImages(canvas: HTMLCanvasElement, map: MapLibre, projectio
 		const [a, b, c, d] = [right.x - o.x, right.y - o.y, down.x - o.x, down.y - o.y].map((v) => (v / 50) * s);
 		context.setTransform(a, b, c, d, o.x * s - a * x + c * y, o.y * s - b * x + d * y);
 		context.imageSmoothingQuality = 'high';
-		// Against gaps between the images.
-		const more = metresPerPixel() * 0.6;
 		// Coarse images first. They are visible until the better ones are there.
 		for (let z = 0; z <= zoom(); z++) {
 			for (const tile of tilesIn(area, z)) {
 				const { image } = loaded.get(keyOf(tile)) ?? {};
 				const size = sizeOf(z);
-				if (image) context.drawImage(image, tile.x * size, tile.y * size, size + more, size + more);
+				// One pixel more, because the last ones are also the first ones of the next image.
+				const drawn = size + 1 / 2 ** z;
+				if (image) context.drawImage(image, tile.x * size, tile.y * size, drawn, drawn);
 			}
 		}
 	}

@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
 import { decodePath, EDIT_KINDS, project, type Location, type Path, type Point, type Shape, type Venue } from './format.ts';
-import { belowShapes } from './below.ts';
+import { belowShapes, exactLevels } from './below.ts';
 import { inside, nearestOn } from './geometry.ts';
 
 /** Levels between two floors belong to the floor below them. */
@@ -55,6 +55,13 @@ export function shapeFeatures(venue: Venue): Feature[] {
 	const path = (p: Path, closed: boolean): Position[] =>
 		decodePath(p, closed).map(([x, y]) => project(venue.projection, x, y));
 
+	const exact = exactLevels(venue);
+	const openings = venue.holes.map(([level, paths, id]) => ({ level: levels.get(level), id, ring: decodePath(paths[0], true) }));
+	/** Openings can reach a bit into the rooms next to them, which have to be drawn on top. */
+	const isNextToOpening = (level: number, ring: Point[], id: number) => {
+		const near = openings.filter((o) => o.level === levels.get(level));
+		return near.length > 0 && !near.some((o) => o.id === id) && near.some((o) => ring.some((p) => inside(p, o.ring)));
+	};
 	const convert = (kind: string, shapes: Shape[], line = false): Feature[] =>
 		shapes.map(([level, paths, id]) => {
 			const geometry: Geometry = line
@@ -65,6 +72,8 @@ export function shapeFeatures(venue: Venue): Feature[] {
 			if (location?.category) properties.category = location.category;
 			if (location?.color) properties.color = location.color;
 			if (location?.outside) properties.outside = true;
+			if ((kind === 'hall' || kind === 'room') && exact.has(levels.get(level)!)) properties.exact = true;
+			if (kind === 'room' && isNextToOpening(level, decodePath(paths[0], true), id)) properties.above = true;
 			return { type: 'Feature', geometry, properties };
 		});
 
@@ -79,6 +88,8 @@ export function shapeFeatures(venue: Venue): Feature[] {
 		...convert('stair', venue.stairs, true),
 		...convert('obstacle', venue.obstacles),
 		...convert('column', venue.columns),
+		...convert('solid', venue.walls ?? []),
+		...convert('door', venue.doors ?? []),
 		...EDIT_KINDS.flatMap((kind) => convert(`edit-${kind}`, venue.edits?.[kind] ?? [], kind !== 'closed')),
 	];
 }

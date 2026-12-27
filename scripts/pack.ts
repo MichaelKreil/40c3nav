@@ -8,6 +8,7 @@ import type { Network } from './network.ts';
 import { exactInverse, fitProjection } from './projection.ts';
 import { placeFinder } from './rooms.ts';
 import type { Session } from './schedule.ts';
+import { grow, paint, polygonsOf, type Mask } from './vectorize.ts';
 
 const parse = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const read = (name: string) => parse(`../data/${name}.json`);
@@ -214,6 +215,50 @@ function edits(): Venue['edits'] {
 	return result;
 }
 
+/** What scripts/walls.ts found in c3nav's images. The real outlines of rooms replace c3nav's rectangles. */
+const traced: Record<'solid' | 'door' | 'room', { level: number; id: number; geometry: { type: 'Polygon'; coordinates: Point[][] } }[]> = { solid: [], door: [], room: [] };
+{
+	const toLocal = exactInverse(read('projection'));
+	for (const { properties: { kind, level: label, id = 0 }, geometry } of parse('walls.geojson').features) {
+		const level = levels.find((l) => !l.on_top_of && l.short_label === label);
+		if (!level) continue;
+		const coordinates = geometry.coordinates.map((ring: Point[]) => ring.map(([lng, lat]) => toLocal(lng, lat)));
+		traced[kind as keyof typeof traced].push({ level: level.id, id, geometry: { type: 'Polygon', coordinates } });
+	}
+}
+/** Some rooms have several parts. The largest one comes first. */
+const floors = new Map<number, { type: 'MultiPolygon'; coordinates: Point[][][] }>();
+for (const { id, geometry } of traced.room.sort((a, b) => size(b) - size(a))) {
+	const known = floors.get(id);
+	if (known) known.coordinates.push(geometry.coordinates);
+	else floors.set(id, { type: 'MultiPolygon', coordinates: [geometry.coordinates] });
+}
+
+/** Areas and openings end at the walls of their room. In c3nav's data, some reach into the rooms next to it. */
+function insideRoom(area: any, tolerance = 0.9, margin = 0): any {
+	const room = floors.get(area.space);
+	if (!room || !area.geometry) return area;
+	const polygons: Point[][][] = area.geometry.type === 'Polygon' ? [area.geometry.coordinates] : area.geometry.coordinates;
+	const points = polygons.flatMap((p) => p[0]);
+	const SCALE = 16; // pixels per metre
+	const [left, bottom] = [0, 1].map((k) => Math.min(...points.map((p) => p[k])) - 0.25);
+	const [width, height] = [left, bottom].map((from, k) => Math.ceil((Math.max(...points.map((p) => p[k])) + 0.25 - from) * SCALE));
+	// Upside down, because outlines in pixels turn the other way.
+	const draw = (mask: Mask, ring: Point[], value: number) => paint(mask, ring.map(([x, y]): Point => [(x - left) * SCALE, height - (y - bottom) * SCALE]), value);
+	const empty = (): Mask => ({ width, height, data: new Uint8Array(width * height) });
+	const [whole, allowed] = [empty(), empty()];
+	for (const polygon of polygons) polygon.forEach((ring, i) => draw(whole, ring, i ? 0 : 1));
+	for (const part of room.coordinates) part.forEach((ring, i) => draw(allowed, ring, i ? 0 : 1));
+	// Thin remains do not matter, because the walls cover them.
+	const beyond = grow({ ...whole, data: whole.data.map((v, i) => (v && !allowed.data[i] ? 1 : 0)) }, -4);
+	if (beyond.data.reduce((sum, v) => sum + v, 0) < 0.25 * SCALE ** 2) return area;
+	whole.data.forEach((v, i) => {
+		if (v && !allowed.data[i]) whole.data[i] = 0;
+	});
+	const rest = polygonsOf(margin ? grow(whole, margin) : whole, tolerance, 0.5 * SCALE ** 2).map((p) => p.map((ring) => ring.map(([x, y]): Point => [x / SCALE + left, (height - y) / SCALE + bottom])));
+	return rest.length ? { ...area, geometry: { type: 'MultiPolygon', coordinates: rest } } : area;
+}
+
 /** The collected paths, without rooms that no longer exist. */
 function paths(): Paths {
 	const network: Network = parse('paths.json');
@@ -243,7 +288,9 @@ function talks(): Venue['talks'] {
 }
 
 const rooms = spaces
-	.map((s) => ({ ...s, geometry: s.geometry ?? footprints[s.id] }))
+	// Without a known floor or a place on the map, only the rectangle is left. It would cover parts of other rooms.
+	.filter((s) => s.geometry || floors.has(s.id) || details.get(s.id)?.point)
+	.map((s) => ({ ...s, geometry: s.geometry ?? floors.get(s.id) ?? footprints[s.id] }))
 	// Large rooms first, so that they do not cover the small ones.
 	.sort((a, b) => Number(b.outside) - Number(a.outside) || size(b) - size(a));
 
@@ -271,10 +318,13 @@ const venue: Venue = {
 	locations,
 	...buildings(),
 	edits: edits(),
+	walls: shapes(traced.solid),
+	doors: shapes(traced.door),
 	rooms: shapes(rooms, own),
-	areas: shapes([...areas].sort((a, b) => size(b) - size(a)), own),
+	areas: shapes(areas.map((a) => insideRoom(a)).sort((a, b) => size(b) - size(a)), own),
 	ramps: shapes(read('ramps')),
-	holes: shapes(read('holes')),
+	// With a margin and few corners, because walls and other rooms cover their edges, and the page starts faster.
+	holes: shapes(read('holes').map((h: any) => insideRoom(h, 8, 6)), (h) => h.space),
 	columns: shapes(read('columns')),
 	obstacles: shapes([
 		...read('obstacles'),

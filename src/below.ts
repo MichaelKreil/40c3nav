@@ -20,6 +20,9 @@ const area = (ring: Point[]) => ring.reduce((sum, [x, y], i) => {
 	return sum + (x * nextY - y * nextX) / 2;
 }, 0);
 
+/** Square metres. Clipping with a smaller piece is not reliable: a needle lets whole walls through. */
+const MIN_PIECE = 0.01;
+
 /** Cuts a polygon without holes into triangles that turn left. */
 export function triangles(ring: Point[]): Point[][] {
 	const rest = ring.filter((p, i) => i === 0 || p[0] !== ring[i - 1][0] || p[1] !== ring[i - 1][1]);
@@ -77,6 +80,9 @@ function isInside(ring: Point[], outline: Point[]): boolean {
 	return !ring.some((p, i) => i > 0 && outline.some((q, k) => k > 0 && crossing(ring[i - 1], p, outline[k - 1], q)));
 }
 
+/** Floors with known walls. There, the rooms and walls show everything that the rough outlines of the halls stand for. */
+export const exactLevels = (venue: Venue) => new Set(venue.walls?.map(([level]) => level));
+
 /** What one sees through the openings of one floor. */
 export function belowShapes(venue: Venue, level: number): Below[] {
 	const floors = venue.levels.filter((l) => !l.parent).map((l) => l.id);
@@ -94,9 +100,10 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 			to.get(floorOf.get(level)!)?.push({ part, id, rings, box: boxOf(rings[0]) });
 		}
 	};
+	const exact = exactLevels(venue);
 	const sources: Record<(typeof PARTS)[number], Shape[]> = {
-		hall: [...(venue.closed ?? []), ...venue.halls], room: venue.rooms, ramp: venue.ramps, area: venue.areas, obstacle: venue.obstacles, column: venue.columns,
-		closed: venue.edits?.closed ?? [],
+		hall: [...(venue.closed ?? []), ...venue.halls.filter(([l]) => !exact.has(l))], room: venue.rooms, ramp: venue.ramps, area: venue.areas, obstacle: venue.obstacles, column: venue.columns,
+		closed: [...(venue.walls ?? []), ...(venue.edits?.closed ?? [])],
 	};
 	for (const part of PARTS) add(items, part, sources[part]);
 	add(openings, 'ground', venue.holes);
@@ -128,7 +135,7 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 		for (const item of all) if (item.part === 'room' || (item.part === 'hall' && !isMezzanine)) emit(item);
 		for (const opening of openings.get(floors[floor])!) {
 			if (apart(opening.box, region.box)) continue;
-			const pieces = triangles(opening.rings[0]).flatMap((t) => region.pieces.map((p) => clip([...p, p[0]], t).slice(0, -1))).filter((p) => p.length > 2);
+			const pieces = triangles(opening.rings[0]).flatMap((t) => region.pieces.map((p) => clip([...p, p[0]], t).slice(0, -1))).filter((p) => p.length > 2 && area(p) > MIN_PIECE);
 			if (pieces.length) look(floor, { pieces, box: boxOf(pieces.flat()) });
 		}
 		for (const item of all) if (item.part !== 'hall' && item.part !== 'room') emit(item);
@@ -140,7 +147,7 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 		draw(floor - 1, region);
 	}
 	for (const { rings, box } of openings.get(level)!) {
-		look(top, { pieces: triangles(rings[0]), outline: rings[0], box });
+		look(top, { pieces: triangles(rings[0]).filter((p) => area(p) > MIN_PIECE), outline: rings[0], box });
 		result.push({ part: 'shade', id: 0, rings: [rings[0]] });
 	}
 	return result;

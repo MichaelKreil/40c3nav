@@ -22,7 +22,7 @@ packs it into one small file and draws it with MapLibre. After the first visit, 
   each other.
 - **Seven themes,** each in light and dark: from high contrast to CGA, and one that looks like c3nav.
 
-c3nav is still the better choice for exact walls and doors, for routes without stairs, for changes of the last hour, and for
+c3nav is still the better choice for routes without stairs, for changes of the last hour, and for
 finding your own position. This map would not exist without its data.
 
 ## Run it
@@ -48,6 +48,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
 | Link preview | `scripts/preview-image.ts` | `public/preview.png`: a picture of the map, renewed by hand with `npm run preview-image` |
+| Walls | `scripts/walls.ts` | `scripts/walls.geojson`: walls, doors and the floors of rooms, traced from c3nav's map images, renewed by hand with `npm run walls` |
 | Compare | `tools/compare/` | An internal page that shows differences to c3nav's images, see below |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
 
@@ -73,8 +74,13 @@ The line is dotted where the exact way to a place is not known. Travel times ass
 
 `npm run compare` opens a page that puts c3nav's map images next to our map, up to 3 cm per pixel. Only the visible ones
 are loaded, and they stay in `data/c3nav-tiles/` for an hour before c3nav is asked for changes. There is a slider,
-the differences in colour, and a list of the largest ones. It shows mistakes in our data and in the c3nav theme. What is
-left are mostly inner walls and closed rooms, which c3nav does not give to guests. The page and the images are not published. Walls and doors must not be traced from the images, see [ROADMAP.md](ROADMAP.md).
+the differences in colour, and a list of the largest ones. It shows mistakes in our data and in the c3nav theme. The
+page and the images are not published.
+
+c3nav's API gives guests only a rectangle for every room, and no walls or doors. `npm run walls` traces them from the same
+images: about 1,200 of them, with 6 cm per pixel. Everything from this source is in `scripts/walls.geojson` and nowhere
+else. Without its features, the map falls back to the rectangles. c3nav has not been asked about this, see
+[ROADMAP.md](ROADMAP.md).
 
 The page can also draw what c3nav does not give to guests, after a look on site: closed rooms, walls and doors. While
 drawing, it only shows our own map. Every shape is saved at once in `scripts/edits.geojson`, which has to be committed.
@@ -97,8 +103,8 @@ and publishes again if the map or the talks have changed. In the settings of the
 
 ## Limits
 
-- **Rooms are simplified.** The outer walls of the halls are exact, but c3nav gives guests only a rectangle for each
-  room, and no doors. Some rooms therefore overlap or are too large. See [ROADMAP.md](ROADMAP.md).
+- **Walls can be outdated.** The hourly update does not renew walls, doors and the shapes of rooms. This needs
+  `npm run walls`. New rooms are rectangles until then, and so are all rooms on level Z, which has no images.
 - **Routes can be outdated or wrong.** If c3nav closes or opens a path, this map only knows it after `npm run paths`. A
   way through a hall can also lead past something that is not on the map. Every route therefore has a link to the same
   route in c3nav.

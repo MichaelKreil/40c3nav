@@ -7,14 +7,15 @@ which `scripts/paths.ts` could collect with c3nav's route options.
 
 ## Inner walls and doors
 
-What someone has seen on site can be drawn with `npm run compare`. This is less exact than c3nav's own data.
+They are traced from c3nav's public map images (`npm run walls`), because its API does not give their shapes to guests.
+**c3nav has not agreed to this yet.** If they do not want it, emptying the list of features in `scripts/walls.geojson`
+is enough to remove everything. With a key for the base map data in `C3NAV_API_KEY`, `npm run data` would use the real
+outlines of the rooms instead.
 
-The following sources may not be used without permission:
+What someone has seen on site can be drawn with `npm run compare`.
 
-- **c3nav** has the exact data, but gives it only to accounts with access to the base map data. With such a key in
-  `C3NAV_API_KEY`, `npm run data` would use the real room outlines. Doors would still have to be added.
-- **c3nav's map images** show the walls and doors, but tracing them would rebuild the data that guests do not get. They are
-  only used to find mistakes (`npm run compare`).
+The following source may not be used without permission:
+
 - **Hamburg Messe** publishes a ground plan of every hall and floor as a vector PDF
   (<https://www.hamburg-messe.de/locations/downloads>). Every plan says that it may not be copied or passed on without
   approval by Hamburg Messe und Congress GmbH.

@@ -92,7 +92,8 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			paint: { 'line-color': c.wall, 'line-width': width(0.8, 2), 'line-opacity': ['case', kind('neighbour'), c.solid ? 1 : 0, c.solid ? 1 : 0.4] },
 		},
 		{
-			id: 'halls', type: 'fill', source: 'shapes', filter: kind('hall'),
+			// Only where the walls are not known, because the outlines of the halls are a bit too large.
+			id: 'halls', type: 'fill', source: 'shapes', filter: ['all', kind('hall'), ['!', ['has', 'exact']]],
 			paint: { 'fill-color': c.hall },
 		},
 		{
@@ -116,6 +117,14 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 				'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, belowOpacity(0), 17, belowOpacity(1)],
 			},
 		},
+		{
+			id: 'rooms-above', type: 'fill', source: 'shapes', filter: ['all', kind('room'), ['has', 'above']],
+			paint: { 'fill-color': byCategory(c.room, c.room) },
+		},
+		{
+			id: 'rooms-above-pattern', type: 'fill', source: 'shapes', filter: ['all', kind('room'), ['has', 'above'], ['has', 'category']],
+			paint: { 'fill-pattern': ['concat', 'pattern/', ['get', 'category']] },
+		},
 		{ id: 'ramps', type: 'fill', source: 'shapes', filter: kind('ramp'), paint: { 'fill-color': c.area } },
 		{ id: 'areas', type: 'fill', source: 'shapes', filter: kind('area'), paint: { 'fill-color': byCategory(c.area, 'transparent') } },
 		{
@@ -123,7 +132,8 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			paint: { 'fill-pattern': ['concat', 'pattern/', ['get', 'category']] },
 		},
 		{
-			id: 'rooms-line', type: 'line', source: 'shapes', filter: ['all', kind('room'), ['!', ['has', 'outside']]],
+			// Where the walls are known, they have their own lines.
+			id: 'rooms-line', type: 'line', source: 'shapes', filter: ['all', kind('room'), ['!', ['has', 'outside']], ['!', ['has', 'exact']]],
 			paint: { 'line-color': c.roomLine, 'line-width': c.solid ? width(0.3, 1.5) : width(0.4, 3) },
 		},
 		{
@@ -145,6 +155,13 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			id: 'columns', type: 'fill', source: 'shapes', filter: kind('column'), minzoom: 16,
 			paint: { 'fill-color': c.column },
 		},
+		{ id: 'doors', type: 'fill', source: 'shapes', filter: kind('door'), paint: { 'fill-color': c.c3nav ? '#ffffff' : c.room } },
+		{ id: 'solid', type: 'fill', source: 'shapes', filter: kind('solid'), paint: { 'fill-color': closed } },
+		{
+			id: 'solid-line', type: 'line', source: 'shapes', filter: kind('solid'),
+			layout: { 'line-join': 'round' },
+			paint: { 'line-color': c.wall, 'line-width': width(0.5, 3) },
+		},
 		{
 			id: 'edit-closed', type: 'fill', source: 'shapes', filter: kind('edit-closed'),
 			paint: { 'fill-color': closed },
@@ -158,7 +175,8 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		{
 			id: 'walls', type: 'line', source: 'shapes', filter: kind('hall'),
 			layout: { 'line-join': 'round' },
-			paint: { 'line-color': c.wall, 'line-width': c.solid ? width(0.8, 2) : width(1.2, 10) },
+			// Shows the shape of the halls from afar. It is not exact, so it makes way for the real walls.
+			paint: { 'line-color': c.wall, 'line-width': c.solid ? width(0.8, 2) : width(1.2, 10), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.5, 1, 17.2, 0] },
 		},
 		{
 			// A gap in a wall that is drawn before it, also in the outer walls of a hall.

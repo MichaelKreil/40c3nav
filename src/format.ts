@@ -112,6 +112,10 @@ export interface Venue {
 	neighbours?: Shape[];
 	/** Our own additions, from scripts/edits.geojson. Missing in data of older versions. */
 	edits?: Record<EditKind, Shape[]>;
+	/** Walls and closed parts, from scripts/walls.geojson. They can have holes. Missing in data of older versions. */
+	walls?: Shape[];
+	/** The gaps between the walls, as areas. */
+	doors?: Shape[];
 	rooms: Shape[];
 	areas: Shape[];
 	ramps: Shape[];
