@@ -25,3 +25,18 @@ test('all icons exist in the promised sizes', () => {
 		assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, sizes, src);
 	}
 });
+
+test('the link preview, the page and the app describe the same thing', () => {
+	const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
+	const html = read('index.html').toString();
+	const meta = (name: string) => new RegExp(`<meta (?:name|property)="${name}" content="([^"]+)"`).exec(html)?.[1];
+	const app = JSON.parse(read('public/manifest.webmanifest').toString()) as { name: string; description: string };
+	const title = /<title>(.+)<\/title>/.exec(html)![1];
+	for (const name of [meta('og:title'), meta('apple-mobile-web-app-title'), app.name]) assert.equal(name, title);
+	for (const text of [meta('og:description'), app.description]) assert.equal(text, meta('description'));
+	const image = meta('og:image')!;
+	assert.match(image, /^https:\/\//, 'the picture needs a full address');
+	assert.equal(meta('og:url'), undefined, 'links to places would lose the part after the #');
+	const png = read(`public/${image.split('/').at(-1)}`);
+	assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)].map(String), [meta('og:image:width'), meta('og:image:height')]);
+});

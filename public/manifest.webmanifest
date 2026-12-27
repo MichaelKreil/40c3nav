@@ -1,7 +1,7 @@
 {
 	"name": "40C3 Map",
 	"short_name": "40C3 Map",
-	"description": "Unofficial map of the 40C3 venue. It also works offline.",
+	"description": "Unofficial map of the 40C3 venue with search, directions and talks. Also works offline.",
 	"start_url": "./",
 	"scope": "./",
 	"display": "standalone",

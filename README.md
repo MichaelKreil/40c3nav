@@ -24,6 +24,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
+| Link preview | `scripts/preview-image.ts` | `public/preview.png`: a picture of the map, renewed by hand with `npm run preview-image` |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
 
 - **Format:** described in `src/format.ts`. Raise its number after an incompatible change.
