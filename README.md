@@ -44,6 +44,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Download | `scripts/fetch.ts` | API responses in `data/` |
 | Talks | `scripts/talks.ts` | `data/talks.json`: talks and sessions, from the [schedule](https://api.events.ccc.de/congress/2026/schedule.json) |
 | Halls | `scripts/halls.ts` | `scripts/halls.json`: outer walls of the halls and four neighbouring buildings from OpenStreetMap, renewed by hand with `npm run halls` |
+| Own shapes | `scripts/edits.geojson` | Closed rooms, walls and doors that we drew ourselves, see [below](#comparing-with-c3nav) |
 | Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences |
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
@@ -75,6 +76,11 @@ The line is dotted where the exact way to a place is not known. Travel times ass
 `npm run compare` downloads c3nav's map images (about 1 MB) and opens a page that puts them next to our map, with a slider,
 the differences in colour, and a list of the largest ones. It shows mistakes in our data and in the c3nav theme. What is
 left are mostly inner walls and closed rooms, which c3nav does not give to guests. The page and the images are not published. Walls and doors must not be traced from the images, see [ROADMAP.md](ROADMAP.md).
+
+The page can also draw what c3nav does not give to guests, after a look on site: closed rooms, walls and doors. While
+drawing, it only shows our own map. Every shape is saved at once in `scripts/edits.geojson`, which has to be committed.
+The map shows the shapes, and routes lead around them and through the doors. The file can also be edited by hand. Every
+shape needs the properties `kind` (`closed` for an area, `wall` or `door` for a line) and `level` (like `"0"` or `"Z"`).
 
 ## On the home screen
 

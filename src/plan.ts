@@ -42,6 +42,7 @@ export function planOf(venue: Venue, roomId: number, ways: Point[][]): FloorPlan
 	const outer = (shapes: Shape[]) => onFloor(shapes).map((s) => decodePath(s[1][0], true)).filter(isNear);
 	const outside = new Set(venue.locations.filter((l) => l.outside).map((l) => l.id));
 	const categories = new Map(venue.locations.map((l) => [l.id, l.category]));
+	const lines = (shapes: Shape[]) => onFloor(shapes).map((s) => decodePath(s[1][0], false)).filter(isNear);
 	const isPassable = (s: Shape) => PASSABLE.includes(categories.get(s[2])!);
 
 	const halls = outer(venue.halls);
@@ -76,9 +77,10 @@ export function planOf(venue: Venue, roomId: number, ways: Point[][]): FloorPlan
 		slow: outer(venue.areas.filter(isPassable)),
 		private: outer(venue.areas.filter((s) => categories.get(s[2]) && !isPassable(s))),
 		obstacles: [
-			...outer([...venue.obstacles, ...venue.columns, ...venue.holes]),
-			...onFloor(venue.stairs).map((s) => decodePath(s[1][0], false)).filter(isNear),
+			...outer([...venue.obstacles, ...venue.columns, ...venue.holes, ...(venue.edits?.closed ?? [])]),
+			...lines([...venue.stairs, ...(venue.edits?.wall ?? [])]),
 		],
+		doors: lines(venue.edits?.door ?? []),
 		ways,
 	};
 }

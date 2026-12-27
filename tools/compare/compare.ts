@@ -1,18 +1,20 @@
 /**
  * An internal page that shows where our map differs from c3nav's images: "npm run compare". It is not part of the
  * published site. Its purpose is to find mistakes in our data. Walls and doors must not be traced from the images,
- * because c3nav does not give their shapes to guests.
+ * because c3nav does not give their shapes to guests. So the drawing mode only shows our own map, for adding what one
+ * has seen on site.
  */
 import { Map as MapLibre, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { viewOf } from '../../src/camera.ts';
 import { element } from '../../src/dom.ts';
-import { project, unproject, type Point, type Venue } from '../../src/format.ts';
-import { belowFeatures, collection, shapeFeatures, surroundings } from '../../src/geo.ts';
+import { decodePath, project, unproject, type Point, type Venue } from '../../src/format.ts';
+import { belowFeatures, collection, mainLevel, shapeFeatures, surroundings } from '../../src/geo.ts';
 import { buildStyle } from '../../src/style.ts';
 import { themes } from '../../src/themes.ts';
 import { compare, KINDS, type Kind } from './difference.ts';
+import { createDrawing } from './draw.ts';
 
 setWorkerUrl(workerUrl);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,7 +30,9 @@ const load = async (path: string) => {
 };
 
 async function start(): Promise<void> {
-	const [venue, index]: [Venue, Tiles] = await Promise.all([load('/venue.json'), load('/data/tiles/index.json')]);
+	const [packed, index]: [Venue, Tiles] = await Promise.all([load('/venue.json'), load('/data/tiles/index.json')]);
+	// The page shows our own shapes itself, because they can change here.
+	const venue: Venue = { ...packed, edits: undefined };
 	const { projection } = venue;
 	const scheme = themes.find((t) => t.id === 'c3nav')!.light;
 	const shapes = shapeFeatures(venue);
@@ -63,7 +67,7 @@ async function start(): Promise<void> {
 	}
 
 	function showFloor(): void {
-		ours.getSource<GeoJSONSource>('shapes')!.setData(collection([...shapes.filter((f) => f.properties!.level === level), ...belowFeatures(venue, level)]));
+		ours.getSource<GeoJSONSource>('shapes')!.setData(collection([...shapes.filter((f) => f.properties!.level === level), ...belowFeatures(packed, level), ...drawing.features(level)]));
 		for (const t of index.tiles) theirs.setLayoutProperty(`${t.level}/${t.x}_${t.y}`, 'visibility', t.level === level ? 'visible' : 'none');
 		update();
 	}
@@ -110,6 +114,12 @@ async function start(): Promise<void> {
 		return box;
 	};
 
+	function setMode(next: Mode): void {
+		mode = next;
+		for (const input of $('modes').querySelectorAll('input')) input.checked = input.dataset.value === mode;
+		update();
+	}
+
 	let waiting = 0;
 	/** Both maps have to be complete before they can be compared. */
 	function update(): void {
@@ -122,11 +132,31 @@ async function start(): Promise<void> {
 		$('ours').style.opacity = mode === 'theirs' ? '0' : '1';
 		canvas.hidden = true;
 		waiting = window.setTimeout(() => {
-			if (!ours.loaded() || !theirs.loaded() || ours.isMoving()) return update();
+			if (!ours.loaded() || !theirs.loaded() || ours.isMoving() || drawing.isBusy()) return update();
 			calculate();
 			canvas.hidden = mode !== 'differences';
 		}, 250);
 	}
+
+	const outlines = new Map<number, Point[][]>();
+	/** Halls, rooms and places of the visible floor. */
+	function linesHere(): Point[][] {
+		if (!outlines.has(level)) {
+			const shapes = [...venue.halls, ...venue.rooms, ...venue.areas].filter((s) => mainLevel(venue, s[0]) === level);
+			outlines.set(level, shapes.flatMap((s) => s[1].map((path) => decodePath(path, true))));
+		}
+		return outlines.get(level)!;
+	}
+	const drawing = await createDrawing({
+		map: ours, projection, metresPerPixel, lines: linesHere,
+		floor: () => floors.find((f) => f.id === level)!.label,
+		fit: (points) => fit(points, 160),
+		changed: showFloor,
+		toggled(isActive) {
+			if (isActive) setMode('ours');
+		},
+		tools: $('tools'), hint: $('hint'), status: $('status'), list: $('own'),
+	});
 
 	const choice = (parent: string, name: string, text: string, checked: boolean, run: () => void) => {
 		const input = element('input', '', { type: 'radio', name: parent, checked, onchange: run });
@@ -136,15 +166,15 @@ async function start(): Promise<void> {
 	for (const floor of floors) {
 		choice('levels', floor.label, floor.label, floor.id === level, () => {
 			level = floor.id;
-			showFloor();
+			drawing.update();
 		});
 	}
 	const all = element('button', 'Show all', { type: 'button', onclick: () => fit(venue.initialBounds, 10) });
 	$('levels').append(all);
 	for (const [id, text] of Object.entries(MODES)) {
 		choice('modes', id, text, id === mode, () => {
-			mode = id as Mode;
-			update();
+			if (id !== 'ours') drawing.stop();
+			setMode(id as Mode);
 		});
 	}
 	$('legend').replaceChildren(...(Object.keys(KINDS) as Kind[]).flatMap((k) => [mark(k), new Text(KINDS[k].text), element('br')]));
@@ -153,7 +183,7 @@ async function start(): Promise<void> {
 	ours.on('resize', update);
 	if (index.mapUpdate !== venue.mapUpdate) $('legend').append(element('strong', 'The images and our data are from different versions of the map. Run "npm run data" and "npm run compare" again.'));
 	fit(venue.initialBounds, 10);
-	showFloor();
+	drawing.update();
 }
 
 start().catch((error) => {

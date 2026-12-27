@@ -2,7 +2,7 @@
 import { decodePath, type Path, type Point, type Shape, type Venue } from './format.ts';
 import { inside } from './geometry.ts';
 
-const PARTS = ['hall', 'room', 'ramp', 'area', 'obstacle', 'column'] as const;
+const PARTS = ['hall', 'room', 'ramp', 'area', 'obstacle', 'column', 'closed'] as const;
 /** "ground" is where the lower floor has nothing. "shade" comes last and covers the whole opening. */
 export type BelowPart = (typeof PARTS)[number] | 'ground' | 'shade';
 export interface Below {
@@ -96,6 +96,7 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 	};
 	const sources: Record<(typeof PARTS)[number], Shape[]> = {
 		hall: [...(venue.closed ?? []), ...venue.halls], room: venue.rooms, ramp: venue.ramps, area: venue.areas, obstacle: venue.obstacles, column: venue.columns,
+		closed: venue.edits?.closed ?? [],
 	};
 	for (const part of PARTS) add(items, part, sources[part]);
 	add(openings, 'ground', venue.holes);

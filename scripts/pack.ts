@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
 import { inside } from '../src/geometry.ts';
+import { checkEdits } from './edits.ts';
 import type { Network } from './network.ts';
 import { exactInverse, fitProjection } from './projection.ts';
 import { placeFinder } from './rooms.ts';
@@ -200,6 +201,19 @@ function buildings(): Required<Pick<Venue, 'halls' | 'closed' | 'neighbours'>> {
 	return result;
 }
 
+/** The shapes that were drawn by hand. */
+function edits(): Venue['edits'] {
+	const toLocal = exactInverse(read('projection'));
+	const result: Venue['edits'] = { closed: [], wall: [], door: [] };
+	for (const { properties: { kind, level: label }, geometry } of checkEdits(parse('edits.geojson')).features) {
+		const level = levels.find((l) => !l.on_top_of && l.short_label === label);
+		if (!level) throw new Error(`scripts/edits.geojson: there is no floor "${label}".`);
+		const lines = geometry.type === 'Polygon' ? geometry.coordinates : [geometry.coordinates];
+		result[kind].push([level.id, lines.map((line) => encodePath(line.map(([lng, lat]) => toLocal(lng, lat)), kind === 'closed')), 0]);
+	}
+	return result;
+}
+
 /** The collected paths, without rooms that no longer exist. */
 function paths(): Paths {
 	const network: Network = parse('paths.json');
@@ -256,6 +270,7 @@ const venue: Venue = {
 		.map((l) => ({ id: l.id, label: l.short_label, title: l.title, index: l.level_index, parent: l.on_top_of ?? undefined })),
 	locations,
 	...buildings(),
+	edits: edits(),
 	rooms: shapes(rooms, own),
 	areas: shapes([...areas].sort((a, b) => size(b) - size(a)), own),
 	ramps: shapes(read('ramps')),

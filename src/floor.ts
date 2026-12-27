@@ -30,6 +30,8 @@ export interface FloorPlan {
 	private: Point[][];
 	/** Tables, columns, walls and stairs. */
 	obstacles: Point[][];
+	/** Gaps in walls. */
+	doors?: Point[][];
 	/** Known ways, which are free even if something seems to be in the way. */
 	ways: Point[][];
 }
@@ -124,6 +126,7 @@ export function createFloor(plan: FloorPlan): Floor {
 		// At least as wide as the distance between two cells, so that no way slips through a thin line.
 		draw(line, CELL * 0.71, BLOCKED);
 	}
+	for (const door of plan.doors ?? []) draw(door, CELL * 0.71, FREE);
 	for (const way of plan.ways) draw(way, CELL * 0.71, FREE);
 
 	/** Connected cells have the same number, starting with 1. */

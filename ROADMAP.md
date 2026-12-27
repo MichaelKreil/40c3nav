@@ -7,7 +7,9 @@ which `scripts/paths.ts` could collect with c3nav's route options.
 
 ## Inner walls and doors
 
-None of these sources may be used without permission:
+What someone has seen on site can be drawn with `npm run compare`. This is less exact than c3nav's own data.
+
+The following sources may not be used without permission:
 
 - **c3nav** has the exact data, but gives it only to accounts with access to the base map data. With such a key in
   `C3NAV_API_KEY`, `npm run data` would use the real room outlines. Doors would still have to be added.

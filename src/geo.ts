@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
-import { decodePath, project, type Location, type Path, type Point, type Shape, type Venue } from './format.ts';
+import { decodePath, EDIT_KINDS, project, type Location, type Path, type Point, type Shape, type Venue } from './format.ts';
 import { belowShapes } from './below.ts';
 import { inside, nearestOn } from './geometry.ts';
 
@@ -79,6 +79,7 @@ export function shapeFeatures(venue: Venue): Feature[] {
 		...convert('stair', venue.stairs, true),
 		...convert('obstacle', venue.obstacles),
 		...convert('column', venue.columns),
+		...EDIT_KINDS.flatMap((kind) => convert(`edit-${kind}`, venue.edits?.[kind] ?? [], kind !== 'closed')),
 	];
 }
 

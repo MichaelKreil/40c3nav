@@ -78,6 +78,9 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		['match', ['get', 'part'], ...Object.entries(cases).flat(), otherwise] as unknown as ExpressionSpecification;
 	const belowOpacity = (obstacles: number) => part({ shade, obstacle: obstacles, column: obstacles }, 1);
 
+	/** Rooms that nobody can enter. */
+	const closed = c.solid ? c.hall : c.obstacle;
+
 	const layers: LayerSpecification[] = [
 		// Halls on floors that the event does not use. Its neighbours are only needed where the street map does not show them.
 		{
@@ -108,7 +111,7 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 				'fill-antialias': false,
 				'fill-color': part({
 					ground: c.ground, hall: c.hall, room: byCategory(c.room, c.room), ramp: c.area, area: byCategory(c.area, 'transparent'),
-					obstacle: c.obstacle, column: c.column,
+					obstacle: c.obstacle, column: c.column, closed,
 				}, c.c3nav ? '#000000' : c.hole),
 				'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, belowOpacity(0), 17, belowOpacity(1)],
 			},
@@ -143,9 +146,24 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			paint: { 'fill-color': c.column },
 		},
 		{
+			id: 'edit-closed', type: 'fill', source: 'shapes', filter: kind('edit-closed'),
+			paint: { 'fill-color': closed },
+		},
+		{
+			// About 25 cm wide.
+			id: 'edit-walls', type: 'line', source: 'shapes', filter: ['any', kind('edit-closed'), kind('edit-wall')],
+			layout: { 'line-join': 'round' },
+			paint: { 'line-color': c.wall, 'line-width': width(0.8, 5.5) },
+		},
+		{
 			id: 'walls', type: 'line', source: 'shapes', filter: kind('hall'),
 			layout: { 'line-join': 'round' },
 			paint: { 'line-color': c.wall, 'line-width': c.solid ? width(0.8, 2) : width(1.2, 10) },
+		},
+		{
+			// A gap in a wall that is drawn before it, also in the outer walls of a hall.
+			id: 'edit-doors', type: 'line', source: 'shapes', filter: kind('edit-door'),
+			paint: { 'line-color': c.room, 'line-width': c.solid ? width(1.5, 6) : width(1.8, 11) },
 		},
 		{
 			id: 'selected-fill', type: 'fill', source: 'selected',

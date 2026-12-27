@@ -21,6 +21,9 @@
 		li button { padding: 4px 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
 		li button:hover { text-decoration: underline; }
 		i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; }
+		#own .delete { margin-left: 8px; color: #b00020; }
+		#hint:empty, #status:empty { display: none; }
+		fieldset p, fieldset ol { margin: 6px 0 0; }
 		[hidden] { display: none; }
 	</style>
 	<script type="module" src="./compare.ts"></script>
@@ -38,6 +41,12 @@
 		<fieldset id="modes"><legend>Show</legend></fieldset>
 		<fieldset id="slider"><legend>c3nav | ours</legend><input id="split" type="range" min="0" max="100" value="50"></fieldset>
 		<fieldset><legend>Ignore colours that differ by less than <output id="limit-value"></output></legend><input id="limit" type="range" min="4" max="80" value="24"></fieldset>
+		<fieldset><legend>Draw what you have seen on site</legend>
+			<div id="tools"></div>
+			<p id="hint"></p>
+			<p id="status" role="status"></p>
+			<ol id="own"></ol>
+		</fieldset>
 		<p id="summary">Loading…</p>
 		<p id="legend"></p>
 		<ol id="list"></ol>

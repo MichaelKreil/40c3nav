@@ -84,6 +84,10 @@ export interface Talk {
 	hub?: true;
 }
 
+/** What we draw ourselves, see scripts/edits.ts. A closed room is an area, the others are lines. */
+export const EDIT_KINDS = ['closed', 'wall', 'door'] as const;
+export type EditKind = (typeof EDIT_KINDS)[number];
+
 /** [level id, rings, id of the location or 0] */
 export type Shape = [number, Path[], number];
 
@@ -106,6 +110,8 @@ export interface Venue {
 	closed?: Shape[];
 	/** Buildings that the event does not use at all. */
 	neighbours?: Shape[];
+	/** Our own additions, from scripts/edits.geojson. Missing in data of older versions. */
+	edits?: Record<EditKind, Shape[]>;
 	rooms: Shape[];
 	areas: Shape[];
 	ramps: Shape[];
