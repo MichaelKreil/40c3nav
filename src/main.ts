@@ -7,7 +7,7 @@ import { keepUpdated, loadVenue } from './data.ts';
 import { floorButtons, routeFeatures, tripCard, type Trip } from './directions.ts';
 import { element } from './dom.ts';
 import { CATEGORIES, decodePath, project, unproject, type Category, type Location, type Point, type Venue } from './format.ts';
-import { collection, iconId, labelFeatures, mainLevel, shapeFeatures, surroundings } from './geo.ts';
+import { belowFeatures, collection, iconId, labelFeatures, mainLevel, shapeFeatures, surroundings } from './geo.ts';
 import icons from './icons.json';
 import { showInstallHint } from './install.ts';
 import { prepareOffline } from './offline.ts';
@@ -49,11 +49,17 @@ function showBriefly(text: string): void {
 
 /** Everything that depends on the venue data, so that an update can replace it as a whole. */
 function prepare(venue: Venue) {
+	const below = new Map<number, GeoJSON.Feature[]>();
 	return {
 		venue,
 		byId: new Map(venue.locations.map((l) => [l.id, l])),
 		floors: venue.levels.filter((l) => !l.parent),
 		shapes: shapeFeatures(venue),
+		/** Only calculated for floors that someone opens. */
+		below(level: number) {
+			if (!below.has(level)) below.set(level, belowFeatures(venue, level));
+			return below.get(level)!;
+		},
 		labels: labelFeatures(venue),
 		search: createSearch(venue.locations, venue.levels),
 		route: createRouter(venue),
@@ -161,7 +167,7 @@ async function start(): Promise<void> {
 		map.getSource<GeoJSONSource>(source)!.setData(collection(features));
 
 	function drawLevel(): void {
-		setData('shapes', onLevel(data.shapes));
+		setData('shapes', [...onLevel(data.shapes), ...data.below(level)]);
 		setData('labels', onLevel(data.labels));
 		$('levels').replaceChildren(
 			...data.floors.map((floor) => {

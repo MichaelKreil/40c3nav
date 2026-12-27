@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { belowShapes, clip, triangles } from '../src/below.ts';
+import { encodePath, type Point, type Shape, type Venue } from '../src/format.ts';
+
+const area = (ring: Point[]) => Math.abs(ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - y * ring[(i + 1) % ring.length][0], 0)) / 2;
+const sum = (rings: Point[][]) => Math.round(rings.reduce((s, r) => s + area(r), 0) * 1000) / 1000;
+const box = (x: number, y: number, w: number, h: number): Point[] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
+/** Not convex, area 75. */
+const corner: Point[] = [[0, 0], [10, 0], [10, 5], [5, 5], [5, 10], [0, 10], [0, 0]];
+
+test('polygons are cut into triangles that cover the same area', () => {
+	for (const ring of [corner, [...corner].reverse(), box(0, 0, 4, 3), [[0, 0], [5, 0], [10, 0], [10, 10], [0, 10], [0, 0]] as Point[]]) {
+		assert.equal(sum(triangles(ring)), sum([ring]));
+	}
+});
+
+test('only the part inside an opening remains', () => {
+	const inOpening = (ring: Point[]) => sum(triangles(corner).map((t) => clip(ring, t)));
+	assert.equal(inOpening(box(2, 2, 1, 1)), 1);
+	assert.equal(inOpening(box(4, 4, 4, 4)), 7, 'the corner outside is cut off');
+	assert.equal(inOpening(box(6, 6, 3, 3)), 0);
+	assert.equal(inOpening(box(-5, -5, 30, 30)), 75);
+});
+
+test('one can look through several floors, but only through their openings', () => {
+	const shape = (level: number, ring: Point[], id = 0): Shape => [level, [encodePath(ring, true)], id];
+	const venue = {
+		levels: [1, 2, 3].map((id) => ({ id, label: String(id), title: '', index: '' })),
+		halls: [], ramps: [], areas: [], columns: [],
+		rooms: [shape(1, box(0, 0, 20, 20), 10), shape(2, box(0, 0, 20, 20), 20), shape(3, box(0, 0, 20, 20), 30)],
+		holes: [shape(2, box(2, 2, 6, 6)), shape(3, box(0, 0, 5, 5))],
+		obstacles: [shape(1, box(3, 3, 1, 1)), shape(1, box(7, 7, 4, 4)), shape(1, box(12, 12, 1, 1)), shape(2, box(1, 0, 1, 1))],
+	} as unknown as Venue;
+	const seen = (level: number, part: string) => sum(belowShapes(venue, level).filter((b) => b.part === part).map((b) => b.rings[0]));
+	assert.equal(seen(1, 'obstacle'), 0);
+	assert.equal(seen(2, 'obstacle'), 2, 'one table, and the corner of another one');
+	assert.equal(seen(3, 'obstacle'), 2, 'one table two floors below, and one on the floor below');
+	assert.equal(seen(3, 'shade'), 25, 'also the lowest floor is only darkened once');
+});
+
+test('a mezzanine with a few rooms does not hide the floor below it', () => {
+	const shape = (level: number, ring: Point[]): Shape => [level, [encodePath(ring, true)], 0];
+	const hall = box(0, 0, 20, 20);
+	const venue = {
+		levels: [1, 2, 3].map((id) => ({ id, label: String(id), title: '', index: '' })),
+		halls: [shape(1, hall), shape(3, hall)], closed: [shape(2, hall)], ramps: [], areas: [], columns: [],
+		rooms: [shape(1, hall), shape(2, box(0, 0, 3, 3)), shape(3, hall)],
+		holes: [shape(3, box(0, 0, 10, 10))],
+		obstacles: [shape(1, box(5, 5, 1, 1))],
+	} as unknown as Venue;
+	const parts = belowShapes(venue, 3).map((b) => `${b.part} ${sum([b.rings[0]])}`);
+	assert.deepEqual(parts, ['ground 100', 'hall 50', 'hall 50', 'room 50', 'room 50', 'obstacle 1', 'room 9', 'shade 100']);
+});

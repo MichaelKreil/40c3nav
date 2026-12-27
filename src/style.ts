@@ -71,6 +71,13 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 	const width = (at15: number, at21: number): ExpressionSpecification =>
 		['interpolate', ['exponential', 2], ['zoom'], 15, at15, 21, at21];
 
+	// What one sees of the floor below. c3nav darkens it to 80 %. Schemes with patterns have no colours in between, so
+	// their openings stay empty.
+	const shade = c.c3nav ? 0.2 : c.patterns ? 1 : 0.6;
+	const part = (cases: Record<string, unknown>, otherwise: unknown) =>
+		['match', ['get', 'part'], ...Object.entries(cases).flat(), otherwise] as unknown as ExpressionSpecification;
+	const belowOpacity = (obstacles: number) => part({ shade, obstacle: obstacles, column: obstacles }, 1);
+
 	const layers: LayerSpecification[] = [
 		// Halls on floors that the event does not use. Its neighbours are only needed where the street map does not show them.
 		{
@@ -94,6 +101,18 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			paint: { 'fill-pattern': ['concat', 'pattern/', ['get', 'category']] },
 		},
 		{ id: 'holes', type: 'fill', source: 'shapes', filter: kind('hole'), paint: { 'fill-color': c.hole } },
+		{
+			// One layer for everything, because its shapes have to be drawn in the order of the data.
+			id: 'below', type: 'fill', source: 'shapes', filter: kind('below'),
+			paint: {
+				'fill-antialias': false,
+				'fill-color': part({
+					ground: c.ground, hall: c.hall, room: byCategory(c.room, c.room), ramp: c.area, area: byCategory(c.area, 'transparent'),
+					obstacle: c.obstacle, column: c.column,
+				}, c.c3nav ? '#000000' : c.hole),
+				'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, belowOpacity(0), 17, belowOpacity(1)],
+			},
+		},
 		{ id: 'ramps', type: 'fill', source: 'shapes', filter: kind('ramp'), paint: { 'fill-color': c.area } },
 		{ id: 'areas', type: 'fill', source: 'shapes', filter: kind('area'), paint: { 'fill-color': byCategory(c.area, 'transparent') } },
 		{

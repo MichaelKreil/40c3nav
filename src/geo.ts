@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson';
 import { decodePath, project, type Location, type Path, type Point, type Shape, type Venue } from './format.ts';
+import { belowShapes } from './below.ts';
 import { inside, nearestOn } from './geometry.ts';
 
 /** Levels between two floors belong to the floor below them. */
@@ -79,6 +80,19 @@ export function shapeFeatures(venue: Venue): Feature[] {
 		...convert('obstacle', venue.obstacles),
 		...convert('column', venue.columns),
 	];
+}
+
+/** What one sees through the openings of a floor. It has no ids, because one cannot select a place on another floor. */
+export function belowFeatures(venue: Venue, level: number): Feature[] {
+	const locations = new Map(venue.locations.map((l) => [l.id, l]));
+	return belowShapes(venue, level).map(({ part, id, rings }) => {
+		const { category, color } = locations.get(id) ?? {};
+		const coordinates = rings.map((ring) => ring.map(([x, y]) => project(venue.projection, x, y)));
+		return {
+			type: 'Feature', geometry: { type: 'Polygon', coordinates },
+			properties: { kind: 'below', level, part, ...(category && { category }), ...(color && { color }) },
+		};
+	});
 }
 
 export function labelFeatures(venue: Venue): Feature[] {

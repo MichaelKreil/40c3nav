@@ -9,7 +9,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { viewOf } from '../../src/camera.ts';
 import { element } from '../../src/dom.ts';
 import { project, unproject, type Point, type Venue } from '../../src/format.ts';
-import { collection, shapeFeatures, surroundings } from '../../src/geo.ts';
+import { belowFeatures, collection, shapeFeatures, surroundings } from '../../src/geo.ts';
 import { buildStyle } from '../../src/style.ts';
 import { themes } from '../../src/themes.ts';
 import { compare, KINDS, type Kind } from './difference.ts';
@@ -63,7 +63,7 @@ async function start(): Promise<void> {
 	}
 
 	function showFloor(): void {
-		ours.getSource<GeoJSONSource>('shapes')!.setData(collection(shapes.filter((f) => f.properties!.level === level)));
+		ours.getSource<GeoJSONSource>('shapes')!.setData(collection([...shapes.filter((f) => f.properties!.level === level), ...belowFeatures(venue, level)]));
 		for (const t of index.tiles) theirs.setLayoutProperty(`${t.level}/${t.x}_${t.y}`, 'visibility', t.level === level ? 'visible' : 'none');
 		update();
 	}
