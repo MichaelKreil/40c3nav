@@ -1,0 +1,28 @@
+{
+  "name": "40c3nav",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "fetch": "node scripts/fetch.ts",
+    "pack": "node scripts/pack.ts",
+    "icons": "node scripts/icons.ts",
+    "data": "npm run fetch && npm run pack && npm run icons",
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "node --test",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@versatiles/style": "^9.2.0",
+    "maplibre-gl": "^6.23.1"
+  },
+  "devDependencies": {
+    "@material-symbols/svg-400": "^0.51.0",
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
+    "proj4": "^2.23.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

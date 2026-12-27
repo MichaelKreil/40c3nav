@@ -1,0 +1,258 @@
+import type { OsmOptions } from '@versatiles/style';
+import { CATEGORIES, type Category } from './format.ts';
+
+export type Mode = 'light' | 'dark';
+
+/** A colour scheme covers the base map, the venue and the controls. All colours are #rrggbb. */
+export interface Scheme {
+	basemap: Pick<OsmOptions, 'theme' | 'recolor'>;
+	map: {
+		ground: string;
+		hall: string;
+		wall: string;
+		room: string;
+		roomLine: string;
+		area: string;
+		areaLine: string;
+		obstacle: string;
+		obstacleLine: string;
+		column: string;
+		hole: string;
+		stairs: string;
+		text: string;
+		halo: string;
+		icon: string;
+		iconInk: string;
+		selected: string;
+		categories: Record<Category, { fill: string; icon: string }>;
+	};
+	ui: { surface: string; ink: string; muted: string; line: string; hover: string; accent: string; onAccent: string };
+}
+
+export interface Theme {
+	id: string;
+	name: string;
+	/** Font of the controls, if it is not the system's. */
+	font?: string;
+	light: Scheme;
+	dark: Scheme;
+}
+
+const HUES: Record<Category, number> = {
+	help: 12, medical: 352, stage: 258, sessions: 145, social: 312, food: 85, service: 205,
+	toilet: 46, project: 28, assembly: 176, team: 230, transit: 195, quiet: 222,
+};
+/** Places that matter less to visitors, or that cover a lot of the map, get less colour. */
+const STRENGTH: Partial<Record<Category, number>> = { assembly: 0.4, team: 0.15, transit: 0.3 };
+
+function hsl(h: number, s: number, l: number): string {
+	const a = (s * Math.min(l, 100 - l)) / 100;
+	const channel = (n: number) => {
+		const k = (n + h / 30) % 12;
+		const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+		return Math.round(value * 2.55).toString(16).padStart(2, '0');
+	};
+	return `#${channel(0)}${channel(8)}${channel(4)}`;
+}
+
+type Categories = Scheme['map']['categories'];
+const perCategory = (color: (c: Category) => Categories[Category]) =>
+	Object.fromEntries(CATEGORIES.map((c) => [c, color(c)])) as Categories;
+
+/** Saturation and lightness of the areas and the icons, in percent. */
+function colorful(fill: [number, number], icon: [number, number]): Categories {
+	return perCategory((c) => {
+		const strength = STRENGTH[c] ?? 1;
+		return { fill: hsl(HUES[c], fill[0] * strength, fill[1]), icon: hsl(HUES[c], icon[0] * strength, icon[1]) };
+	});
+}
+
+/** From quiet to eye-catching, for themes with a single hue. */
+const RANKS: Category[] = [
+	'team', 'transit', 'assembly', 'quiet', 'toilet', 'project', 'service',
+	'food', 'sessions', 'social', 'help', 'stage', 'medical',
+];
+
+/** One hue in many shades. Each pair is the lightness of the quietest and of the most eye-catching category. */
+function monochrome(hue: number, saturation: number, fill: [number, number], icon: [number, number]): Categories {
+	return perCategory((c) => {
+		const rank = RANKS.indexOf(c) / (RANKS.length - 1);
+		const shade = ([from, to]: [number, number]) => from + (to - from) * rank;
+		return { fill: hsl(hue, saturation, shade(fill)), icon: hsl(hue, saturation, shade(icon)) };
+	});
+}
+
+/** The street map without its own colours, faded towards the background of the scheme. */
+function faded(mode: Mode, color: string, amount: number): Scheme['basemap'] {
+	return { theme: mode === 'dark' ? 'gray-dark' : 'gray', recolor: { saturate: -1, blend: { color, amount } } };
+}
+
+const TERMINAL = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
+
+export const themes: Theme[] = [
+	{
+		id: 'standard', name: 'Standard',
+		light: {
+			basemap: faded('light', '#f3f3f5', 0.55),
+			map: {
+				ground: '#f0f0f2', hall: '#fbfbfd', wall: '#50505f', room: '#ffffff', roomLine: '#c4c4cf',
+				area: '#f4f4f8', areaLine: '#c9c9d4', obstacle: '#dadae2', obstacleLine: '#bcbcc8', column: '#8a8a99',
+				hole: '#e4e4ea', stairs: '#a3a3b0', text: '#22222c', halo: '#ffffff', icon: '#5c5c6b', iconInk: '#ffffff',
+				selected: '#5b21d6', categories: colorful([85, 88], [60, 38]),
+			},
+			ui: { surface: '#ffffff', ink: '#22222c', muted: '#62626f', line: '#dcdce4', hover: '#f0edfb', accent: '#5b21d6', onAccent: '#ffffff' },
+		},
+		dark: {
+			basemap: faded('dark', '#131318', 0.55),
+			map: {
+				ground: '#131318', hall: '#1f1f27', wall: '#9a9aae', room: '#262630', roomLine: '#454554',
+				area: '#2e2e3a', areaLine: '#4a4a5a', obstacle: '#41414f', obstacleLine: '#565667', column: '#77778a',
+				hole: '#17171d', stairs: '#6a6a7c', text: '#f0f0f5', halo: '#17171d', icon: '#b4b4c4', iconInk: '#15151b',
+				selected: '#b79cff', categories: colorful([42, 25], [70, 70]),
+			},
+			ui: { surface: '#22222b', ink: '#f0f0f5', muted: '#a9a9ba', line: '#3b3b49', hover: '#32323f', accent: '#b79cff', onAccent: '#1a1030' },
+		},
+	},
+	{
+		id: 'contrast', name: 'High contrast',
+		light: {
+			basemap: faded('light', '#ffffff', 0.7),
+			map: {
+				ground: '#ffffff', hall: '#ffffff', wall: '#000000', room: '#ffffff', roomLine: '#4a4a4a',
+				area: '#ffffff', areaLine: '#4a4a4a', obstacle: '#c8c8c8', obstacleLine: '#5e5e5e', column: '#000000',
+				hole: '#d6d6d6', stairs: '#3c3c3c', text: '#000000', halo: '#ffffff', icon: '#000000', iconInk: '#ffffff',
+				selected: '#b3005e', categories: colorful([100, 82], [100, 22]),
+			},
+			ui: { surface: '#ffffff', ink: '#000000', muted: '#3c3c3c', line: '#000000', hover: '#ffe9a8', accent: '#00327d', onAccent: '#ffffff' },
+		},
+		dark: {
+			basemap: faded('dark', '#000000', 0.7),
+			map: {
+				ground: '#000000', hall: '#000000', wall: '#ffffff', room: '#000000', roomLine: '#b4b4b4',
+				area: '#000000', areaLine: '#b4b4b4', obstacle: '#4a4a4a', obstacleLine: '#a0a0a0', column: '#ffffff',
+				hole: '#303030', stairs: '#c8c8c8', text: '#ffffff', halo: '#000000', icon: '#ffffff', iconInk: '#000000',
+				selected: '#ffe600', categories: colorful([90, 20], [100, 78]),
+			},
+			ui: { surface: '#000000', ink: '#ffffff', muted: '#d0d0d0', line: '#ffffff', hover: '#3a3500', accent: '#ffe600', onAccent: '#000000' },
+		},
+	},
+	{
+		id: 'neon', name: 'Neon',
+		light: {
+			basemap: faded('light', '#faf7ff', 0.6),
+			map: {
+				ground: '#f8f5ff', hall: '#fdfcff', wall: '#e0007f', room: '#ffffff', roomLine: '#a8d8e6',
+				area: '#f3f9fd', areaLine: '#9fd2e2', obstacle: '#cfe6f0', obstacleLine: '#a6cbdb', column: '#5a9db5',
+				hole: '#ece6f8', stairs: '#5fb0c8', text: '#1c0a33', halo: '#ffffff', icon: '#3a0ca3', iconInk: '#ffffff',
+				selected: '#007c9e', categories: colorful([100, 84], [100, 28]),
+			},
+			ui: { surface: '#ffffff', ink: '#1c0a33', muted: '#65557c', line: '#e6d6f5', hover: '#ffe8f5', accent: '#d10076', onAccent: '#ffffff' },
+		},
+		dark: {
+			basemap: faded('dark', '#07040d', 0.75),
+			map: {
+				ground: '#07040d', hall: '#0d0818', wall: '#ff2fa8', room: '#120c20', roomLine: '#1d5a70',
+				area: '#171029', areaLine: '#24506a', obstacle: '#26304a', obstacleLine: '#355070', column: '#4d8aa6',
+				hole: '#07040d', stairs: '#3f8aa5', text: '#fdf4ff', halo: '#07040d', icon: '#7fe9ff', iconInk: '#07040d',
+				selected: '#00e5ff', categories: colorful([85, 20], [100, 68]),
+			},
+			ui: { surface: '#120b20', ink: '#fdf4ff', muted: '#b9a6cc', line: '#3b2560', hover: '#2a1740', accent: '#ff5cbb', onAccent: '#24000f' },
+		},
+	},
+	{
+		id: 'matrix', name: 'Matrix', font: TERMINAL,
+		light: {
+			// Continuous paper from a line printer.
+			basemap: faded('light', '#eef6ea', 0.65),
+			map: {
+				ground: '#ebf4e7', hall: '#f7fbf4', wall: '#0a5c1f', room: '#fbfef9', roomLine: '#a9ccac',
+				area: '#eff7ec', areaLine: '#a9ccac', obstacle: '#cfe3cd', obstacleLine: '#a5c6a6', column: '#4f8a5a',
+				hole: '#dcebd8', stairs: '#79aa80', text: '#04260c', halo: '#fbfef9', icon: '#0a5c1f', iconInk: '#ffffff',
+				selected: '#04260c', categories: monochrome(132, 50, [92, 72], [36, 18]),
+			},
+			ui: { surface: '#fbfef9', ink: '#04260c', muted: '#3d6547', line: '#bcd8bd', hover: '#e0f0dc', accent: '#0a5c1f', onAccent: '#ffffff' },
+		},
+		dark: {
+			basemap: faded('dark', '#000500', 0.75),
+			map: {
+				ground: '#000500', hall: '#010a03', wall: '#00ff41', room: '#021006', roomLine: '#0b5a20',
+				area: '#04170a', areaLine: '#0d4f1f', obstacle: '#0c3216', obstacleLine: '#146028', column: '#1f8a3c',
+				hole: '#000500', stairs: '#178a37', text: '#d2ffdc', halo: '#000500', icon: '#00d936', iconInk: '#000500',
+				selected: '#eaffee', categories: monochrome(133, 90, [8, 26], [42, 74]),
+			},
+			ui: { surface: '#021006', ink: '#c8ffd4', muted: '#5fc97a', line: '#0d4f1f', hover: '#06260e', accent: '#00ff41', onAccent: '#001a06' },
+		},
+	},
+	{
+		id: 'c64', name: 'C64', font: TERMINAL,
+		light: {
+			basemap: faded('light', '#dcdaf8', 0.65),
+			map: {
+				ground: '#d8d6f6', hall: '#eceafe', wall: '#40318d', room: '#f5f4ff', roomLine: '#a9a2e0',
+				area: '#e4e1fc', areaLine: '#a9a2e0', obstacle: '#c3bdf0', obstacleLine: '#9d95da', column: '#6a5dc0',
+				hole: '#c9c5ef', stairs: '#8a80d0', text: '#1f1552', halo: '#f5f4ff', icon: '#40318d', iconInk: '#ffffff',
+				selected: '#883932', categories: colorful([70, 82], [55, 34]),
+			},
+			ui: { surface: '#f5f4ff', ink: '#1f1552', muted: '#544a92', line: '#b9b3e8', hover: '#dedafb', accent: '#40318d', onAccent: '#ffffff' },
+		},
+		dark: {
+			basemap: faded('dark', '#2b2068', 0.8),
+			map: {
+				ground: '#2b2068', hall: '#352879', wall: '#9f94f0', room: '#3b2e85', roomLine: '#6a5dc0',
+				area: '#43368f', areaLine: '#6a5dc0', obstacle: '#5648a8', obstacleLine: '#7468c8', column: '#9f94f0',
+				hole: '#251b5c', stairs: '#8175d6', text: '#f4f2ff', halo: '#251b5c', icon: '#b8afff', iconInk: '#1f1552',
+				selected: '#edf171', categories: colorful([60, 28], [75, 76]),
+			},
+			ui: { surface: '#352879', ink: '#f4f2ff', muted: '#c0b8ff', line: '#6a5dc0', hover: '#4a3c9c', accent: '#b8afff', onAccent: '#1f1552' },
+		},
+	},
+];
+
+export interface Choice {
+	theme: Theme;
+	/** "auto" follows the system. */
+	mode: Mode | 'auto';
+}
+
+const STORAGE_KEY = 'colours';
+const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)');
+
+export function savedChoice(): Choice {
+	let stored: string[] = [];
+	try {
+		stored = (localStorage.getItem(STORAGE_KEY) ?? '').split(' ');
+	} catch {
+		// Storage can be blocked.
+	}
+	const [id, mode] = stored;
+	return {
+		theme: themes.find((t) => t.id === id) ?? themes[0],
+		mode: mode === 'light' || mode === 'dark' ? mode : 'auto',
+	};
+}
+
+export function saveChoice({ theme, mode }: Choice): void {
+	try {
+		localStorage.setItem(STORAGE_KEY, `${theme.id} ${mode}`);
+	} catch {
+		// Without storage, the choice lasts until the page is closed.
+	}
+}
+
+export function resolveMode(choice: Choice): Mode {
+	if (choice.mode !== 'auto') return choice.mode;
+	return systemDark().matches ? 'dark' : 'light';
+}
+
+export function onSystemChange(run: () => void): void {
+	systemDark().addEventListener('change', run);
+}
+
+export function applyToPage(theme: Theme, mode: Mode): void {
+	const root = document.documentElement;
+	const scheme = theme[mode];
+	for (const [name, color] of Object.entries(scheme.ui)) root.style.setProperty(`--${name}`, color);
+	root.style.setProperty('--ground', scheme.map.ground);
+	root.style.setProperty('--font', theme.font ?? 'system-ui, sans-serif');
+	root.style.colorScheme = mode;
+}

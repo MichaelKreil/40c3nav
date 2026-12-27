@@ -1,0 +1,128 @@
+/**
+ * The compact venue format shared by the packer (Node) and the viewer (browser).
+ *
+ * Coordinates are integer centimetres on c3nav's local metre grid. Each ring or line is one flat
+ * array: the first point absolute, every later point as the difference to the previous one.
+ */
+export type Path = number[];
+export type Point = [number, number];
+
+export type LocationType = 'level' | 'space' | 'area' | 'poi';
+
+/** What a place is for. Every colour scheme has a colour for each of these. */
+export const CATEGORIES = [
+	'help', 'medical', 'stage', 'sessions', 'social', 'food', 'service',
+	'toilet', 'project', 'assembly', 'team', 'transit', 'quiet',
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** How early a label appears when zooming in, from first to last. src/style.ts sets the zoom levels. */
+export const TIERS = ['hall', 'stage', 'major', 'habitat', 'toilet', 'small', 'project', 'minor'] as const;
+export type Tier = (typeof TIERS)[number];
+
+export interface Location {
+	id: number;
+	type: LocationType;
+	/** Level id. */
+	level: number;
+	en: string;
+	de?: string;
+	subtitle?: string;
+	slug?: string;
+	icon?: string;
+	category?: Category;
+	/** Short label, if it differs from the title. */
+	label?: string;
+	tier: Tier;
+	/** Label position in centimetres. */
+	point?: Point;
+	/** Extra search terms. */
+	search?: string;
+	/** False if c3nav does not offer it in its search. */
+	hidden?: true;
+	/** The room is outdoors. */
+	outside?: true;
+}
+
+export interface Level {
+	id: number;
+	label: string;
+	title: string;
+	/** Intermediate levels are drawn together with the level they sit on. */
+	parent?: number;
+}
+
+/** [level id, rings, id of the location or 0] */
+export type Shape = [number, Path[], number];
+
+export interface Venue {
+	format: 3;
+	/** c3nav's map update key: changes whenever the map changes. */
+	mapUpdate: string;
+	fetchedAt: string;
+	/** True if rooms are only c3nav's simplified rectangles. */
+	simplifiedRooms: boolean;
+	projection: Projection;
+	/** Local bounds in metres: [[x0, y0], [x1, y1]] */
+	initialBounds: [Point, Point];
+	initialLevel: number;
+	levels: Level[];
+	locations: Location[];
+	/** Outer walls of the halls, from OpenStreetMap. */
+	halls: Shape[];
+	rooms: Shape[];
+	areas: Shape[];
+	ramps: Shape[];
+	holes: Shape[];
+	columns: Shape[];
+	obstacles: Shape[];
+	/** Every path is a line, not a ring. */
+	stairs: Shape[];
+}
+
+/** Second-order polynomial around `center`; accurate to about a millimetre across the venue. */
+export interface Projection {
+	center: Point;
+	/** Map bearing that puts the local grid upright. */
+	bearing: number;
+	/** Coefficients for 1, x, y, x², xy, y² (in km). */
+	lng: number[];
+	lat: number[];
+}
+
+export function project(p: Projection, x: number, y: number): Point {
+	const u = (x - p.center[0]) / 1000;
+	const v = (y - p.center[1]) / 1000;
+	const evaluate = (c: number[]) => c[0] + c[1] * u + c[2] * v + c[3] * u * u + c[4] * u * v + c[5] * v * v;
+	return [evaluate(p.lng), evaluate(p.lat)];
+}
+
+export function encodePath(points: number[][], closed: boolean): Path {
+	const out: Path = [];
+	let px = 0;
+	let py = 0;
+	const end = closed ? points.length - 1 : points.length;
+	for (let i = 0; i < end; i++) {
+		const x = Math.round(points[i][0] * 100);
+		const y = Math.round(points[i][1] * 100);
+		if (i > 0 && x === px && y === py) continue;
+		out.push(x - px, y - py);
+		px = x;
+		py = y;
+	}
+	return out;
+}
+
+/** Returns local coordinates in metres. */
+export function decodePath(path: Path, closed: boolean): Point[] {
+	const out: Point[] = [];
+	let x = 0;
+	let y = 0;
+	for (let i = 0; i < path.length; i += 2) {
+		x += path[i];
+		y += path[i + 1];
+		out.push([x / 100, y / 100]);
+	}
+	if (closed && out.length) out.push([out[0][0], out[0][1]]);
+	return out;
+}
