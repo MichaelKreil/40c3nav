@@ -102,6 +102,10 @@ export interface Venue {
 	locations: Location[];
 	/** Outer walls of the halls, from OpenStreetMap. */
 	halls: Shape[];
+	/** The same halls on the floors where the event does not use them. Missing in data of older versions. */
+	closed?: Shape[];
+	/** Buildings that the event does not use at all. */
+	neighbours?: Shape[];
 	rooms: Shape[];
 	areas: Shape[];
 	ramps: Shape[];

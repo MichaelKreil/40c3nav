@@ -167,18 +167,37 @@ function size(item: any): number {
 	return Math.abs(sum / 2);
 }
 
-/** The halls on every level where the event uses a room in them. */
-function hallShapes(): Shape[] {
+/**
+ * The highest floor on which a building still stands, by its name or its id in OpenStreetMap, which knows no heights
+ * here. Found with "npm run compare".
+ */
+const HIGHEST: Record<string, string> = { A1: '3', A2: '1', A3: '1', A4: '3', 54048757: '3', 396533946: '3' };
+const USUALLY_HIGHEST = '2';
+
+/** The halls on the floors where the event uses a room in them, and everything else that stands there. */
+function buildings(): Required<Pick<Venue, 'halls' | 'closed' | 'neighbours'>> {
 	const toLocal = exactInverse(read('projection'));
 	const used = spaces.flatMap((s): { level: number; point: Point }[] => {
 		const point = details.get(s.id)?.point;
 		return point ? [{ level: levels.find((l) => l.id === s.level)?.on_top_of ?? s.level, point: [point[1], point[2]] }] : [];
 	});
-	return parse('halls.json').flatMap((hall: any): Shape[] => {
+	const floors = levels.filter((l) => !l.on_top_of).sort((a, b) => a.base_altitude - b.base_altitude);
+	const result: ReturnType<typeof buildings> = { halls: [], closed: [], neighbours: [] };
+	for (const hall of parse('halls.json')) {
 		const ring: Point[] = hall.geometry.map((p: any) => toLocal(p.lon, p.lat));
 		const hallLevels = new Set(used.filter((u) => inside(u.point, ring)).map((u) => u.level));
-		return [...hallLevels].map((level) => [level, [encodePath(ring, true)], 0]);
-	});
+		const isHall = hall.tags.name && hallLevels.size > 0;
+		const highest = HIGHEST[hall.tags.name] ?? HIGHEST[hall.id] ?? USUALLY_HIGHEST;
+		const top = floors.findIndex((f) => f.short_label === highest);
+		floors.forEach(({ id: level }, i) => {
+			// One can walk below a roof.
+			if (hall.tags.building === 'roof' && i === 0) return;
+			if (i > top && !hallLevels.has(level)) return;
+			const list = !isHall ? result.neighbours : hallLevels.has(level) ? result.halls : result.closed;
+			list.push([level, [encodePath(ring, true)], 0]);
+		});
+	}
+	return result;
 }
 
 /** The collected paths, without rooms that no longer exist. */
@@ -214,7 +233,6 @@ const rooms = spaces
 	// Large rooms first, so that they do not cover the small ones.
 	.sort((a, b) => Number(b.outside) - Number(a.outside) || size(b) - size(a));
 
-const halls = hallShapes();
 const [[x0, y0], [x1, y1]] = settings.initial_bounds;
 const own = (item: any) => item.id;
 
@@ -237,7 +255,7 @@ const venue: Venue = {
 		.sort((a, b) => a.base_altitude - b.base_altitude)
 		.map((l) => ({ id: l.id, label: l.short_label, title: l.title, index: l.level_index, parent: l.on_top_of ?? undefined })),
 	locations,
-	halls,
+	...buildings(),
 	rooms: shapes(rooms, own),
 	areas: shapes([...areas].sort((a, b) => size(b) - size(a)), own),
 	ramps: shapes(read('ramps')),

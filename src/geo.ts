@@ -68,6 +68,8 @@ export function shapeFeatures(venue: Venue): Feature[] {
 		});
 
 	return [
+		...convert('neighbour', venue.neighbours ?? []),
+		...convert('closed', venue.closed ?? []),
 		...convert('hall', venue.halls),
 		...convert('room', venue.rooms),
 		...convert('hole', venue.holes),

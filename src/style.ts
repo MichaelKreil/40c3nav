@@ -72,6 +72,15 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		['interpolate', ['exponential', 2], ['zoom'], 15, at15, 21, at21];
 
 	const layers: LayerSpecification[] = [
+		// Halls on floors that the event does not use. Its neighbours are only needed where the street map does not show them.
+		{
+			id: 'closed', type: 'fill', source: 'shapes', filter: ['any', kind('closed'), kind('neighbour')],
+			paint: { 'fill-color': c.solid ? c.hall : c.obstacle, 'fill-opacity': ['case', kind('neighbour'), c.solid ? 1 : 0, c.solid ? 1 : 0.5] },
+		},
+		{
+			id: 'closed-line', type: 'line', source: 'shapes', filter: ['any', kind('closed'), kind('neighbour')],
+			paint: { 'line-color': c.wall, 'line-width': width(0.8, 2), 'line-opacity': ['case', kind('neighbour'), c.solid ? 1 : 0, c.solid ? 1 : 0.4] },
+		},
 		{
 			id: 'halls', type: 'fill', source: 'shapes', filter: kind('hall'),
 			paint: { 'fill-color': c.hall },
