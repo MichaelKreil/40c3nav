@@ -1,7 +1,9 @@
 /** Calculates routes in the browser, so that they also work offline. */
 import { decodePath, WAYS, type Location, type Point, type Venue, type Way } from './format.ts';
 import { mainLevel } from './geo.ts';
+import { createFloor, type Floor, type Target, type Walk } from './floor.ts';
 import { inside, nearestOn } from './geometry.ts';
+import { planOf } from './plan.ts';
 
 /** Where a route starts or ends. */
 export interface Stop {
@@ -39,7 +41,7 @@ export interface Route {
 
 /** Metres per second. c3nav's own times also result in this speed. */
 const SPEED = 1;
-/** Further away from all paths, a place counts as unreachable. */
+/** Further away from all paths and free floors, a place counts as unreachable. */
 const MAX_JOIN = 45;
 /** All paths that are at most this much further away than the nearest one are possible starts, in metres. */
 const JOIN_TOLERANCE = 8;
@@ -85,34 +87,87 @@ export function stopFromKey(venue: Venue, key: string): Stop | undefined {
 
 export type Router = (from: Stop, to: Stop) => Route | undefined;
 
+/**
+ * Halls are open spaces: there, the way is searched on the free floor between the tables. The network of paths is needed
+ * for everything else: doors, stairs, and rooms whose walls are not known.
+ */
 export function createRouter(venue: Venue): Router {
+	interface Place {
+		room: number;
+		x: number;
+		y: number;
+		z: number;
+		level: number;
+		/** In a stairwell between two floors. */
+		isBetween: boolean;
+	}
+	interface Link { to: number; way: Way; length: number }
+
 	const rooms = new Map(venue.locations.filter((l) => l.type === 'space').map((l) => [l.id, l]));
 	const titles = new Map(venue.levels.map((l) => [l.id, l.title]));
 	/** From the lowest to the highest. */
 	const floors = venue.levels.map((l) => l.id);
-	const nodes = venue.paths.points.map(([room, x, y, z]) => ({
+	const nodes = venue.paths.points.map(([room, x, y, z]): Place => ({
 		room, x: x / 100, y: y / 100, z: z / 100, level: mainLevel(venue, rooms.get(room)?.level ?? 0),
-		/** In a stairwell between two floors. */
 		isBetween: venue.levels.some((l) => l.id === rooms.get(room)?.level && l.parent !== undefined),
 	}));
-	type Link = { to: number; way: Way; length: number };
 	const links: Link[][] = nodes.map(() => []);
+	/** The doors and stairs of each room. */
+	const exits = new Map<number, Set<number>>();
+	const waysOf = new Map<number, Point[][]>();
+	const at = (i: number): Point => [nodes[i].x, nodes[i].y];
 	for (const [a, b, index] of venue.paths.links) {
 		const way = WAYS[index];
 		const length = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].y - nodes[b].y, nodes[a].z - nodes[b].z);
 		links[a].push({ to: b, way, length });
 		if (way !== 'escalator') links[b].push({ to: a, way, length });
+		if (way === 'walk' && nodes[a].room === nodes[b].room) {
+			waysOf.set(nodes[a].room, [...(waysOf.get(nodes[a].room) ?? []), [at(a), at(b)]]);
+		} else {
+			for (const i of [a, b]) exits.set(nodes[i].room, (exits.get(nodes[i].room) ?? new Set()).add(i));
+		}
 	}
 
-	/** The points of the network from which a place can be reached. */
+	const remember = <K, V>(create: (key: K) => V) => {
+		const known = new Map<K, V>();
+		return (key: K): V => {
+			if (!known.has(key)) known.set(key, create(key));
+			return known.get(key)!;
+		};
+	};
+	const planOfRoom = remember((room: number) => planOf(venue, room, waysOf.get(room) ?? []));
+	const floorOf = remember((room: number): Floor | undefined => {
+		const plan = planOfRoom(room);
+		return plan && createFloor(plan);
+	});
+	const targetOf = remember((node: number) => floorOf(nodes[node].room)?.near([at(node)], 3));
+	/** Ways from exit to exit are the same for every route. */
+	const passages = new Map<string, Walk | undefined>();
+
+	/** A start or end on the open floor of a hall. */
+	interface Spot { room: number; target: Target }
+	function spotOf({ location, level, shapes, room }: Stop): Spot | undefined {
+		if (location?.type === 'space' || !shapes.length) return undefined;
+		const [ring] = shapes;
+		const candidates = room !== undefined ? [room] : [...exits.keys()].filter((id) => {
+			const plan = rooms.get(id) && mainLevel(venue, rooms.get(id)!.level) === level && planOfRoom(id);
+			return plan && inside(ring[0], plan.outline);
+		});
+		for (const id of candidates) {
+			const target = floorOf(id)?.near(ring, MAX_JOIN);
+			if (target) return { room: id, target };
+		}
+		return undefined;
+	}
+
+	/** The points of the network from which any other place can be reached. */
 	function joinsOf(stop: Stop): Map<number, { point: Point; distance: number }> {
 		const joins = nodes.flatMap((node, i) => {
 			if (node.level !== stop.level || !stop.shapes.length) return [];
-			const here: Point = [node.x, node.y];
 			// The outlines of rooms are only approximate, but it is known which room every path is in.
-			const isWithin = stop.location?.type === 'space' ? node.room === stop.room : stop.shapes.some((s) => s.length > 3 && inside(here, s));
-			if (isWithin) return [{ i, room: node.room, point: here, distance: 0 }];
-			const nearest = stop.shapes.map((s) => nearestOn(s, here)).sort((a, b) => a.distance - b.distance)[0];
+			const isWithin = stop.location?.type === 'space' ? node.room === stop.room : stop.shapes.some((s) => s.length > 3 && inside(at(i), s));
+			if (isWithin) return [{ i, room: node.room, point: at(i), distance: 0 }];
+			const nearest = stop.shapes.map((s) => nearestOn(s, at(i))).sort((a, b) => a.distance - b.distance)[0];
 			return nearest.distance <= MAX_JOIN ? [{ i, room: node.room, ...nearest }] : [];
 		});
 		// The nearest path in the same room, because there can be a wall in front of all others.
@@ -122,45 +177,112 @@ export function createRouter(venue: Venue): Router {
 		return new Map(candidates.filter((j) => j.distance <= limit).map((j) => [j.i, j]));
 	}
 
-	/** Dijkstra's algorithm. The network is so small that it needs no priority queue. */
-	function search(starts: ReturnType<typeof joinsOf>, ends: ReturnType<typeof joinsOf>) {
-		const cost = new Map([...starts].map(([i, join]) => [i, join.distance]));
-		const cameFrom = new Map<number, { from: number; link: Link }>();
-		const done = new Set<number>();
-		let best = { end: -1, cost: Infinity };
-		for (;;) {
-			let current = -1;
-			let lowest = Infinity;
-			for (const [i, c] of cost) if (c < lowest && !done.has(i)) [current, lowest] = [i, c];
-			if (lowest >= best.cost || current < 0) break;
-			done.add(current);
-			const end = ends.get(current);
-			if (end && lowest + end.distance < best.cost) best = { end: current, cost: lowest + end.distance };
-			for (const link of links[current]) {
-				const total = lowest + link.length + (link.way === 'elevator' ? ELEVATOR_PENALTY : 0);
-				if (total < (cost.get(link.to) ?? Infinity)) {
-					cost.set(link.to, total);
-					cameFrom.set(link.to, { from: current, link });
-				}
-			}
-		}
-		if (best.end < 0) return undefined;
-		const path: Link[] = [];
-		let start = best.end;
-		for (let step = cameFrom.get(start); step; step = cameFrom.get(start)) {
-			path.unshift(step.link);
-			start = step.from;
-		}
-		return { start, end: best.end, path };
+	const [START, END] = [nodes.length, nodes.length + 1];
+	/** A part of a route, by default along a link of the network. */
+	interface Move {
+		from: number;
+		to: number;
+		way: Way;
+		cost: number;
+		length: number;
+		/** Across an open floor. */
+		walk?: Walk;
+		/** Across an open floor, but only the straight distance is known so far. */
+		isGuess?: boolean;
+		/** Between a place and the nearest known path. */
+		isJoin?: boolean;
 	}
 
-	function describe(start: number, path: Link[]): Step[] {
-		/** `from` and `to` are positions in `points`. */
+	function find(from: Stop, to: Stop): { moves: Move[]; startRoom?: number; endRoom?: number } | undefined {
+		const spots = new Map([[START, spotOf(from)], [END, spotOf(to)]]);
+		const starts = spots.get(START) ? undefined : joinsOf(from);
+		const ends = spots.get(END) ? undefined : joinsOf(to);
+		const walks = new Map<string, Walk | undefined>();
+		const joined = [...(starts?.keys() ?? []), ...(ends?.keys() ?? [])];
+		/** Where a way across the floor of a room can start or end. */
+		const doorsOf = remember((room: number) => new Set([...(exits.get(room) ?? []), ...joined.filter((i) => nodes[i].room === room)]));
+		const [startRoom, endRoom] = [spots.get(START)?.room, spots.get(END)?.room];
+
+		const targetAt = (i: number) => (i >= START ? spots.get(i)?.target : targetOf(i));
+		const roomAt = (i: number) => (i >= START ? spots.get(i)?.room : nodes[i].room);
+		const known = (a: number, b: number) => (a >= START || b >= START ? walks : passages);
+		const isWalkKnown = (a: number, b: number) => known(a, b).has(`${a} ${b}`);
+
+		/** Searches the way across a floor. Before that, a move only has the straight distance. */
+		function explore({ from: a, to: b }: Move): void {
+			const [source, goal] = [targetAt(a), targetAt(b)];
+			const walk = source && goal && floorOf(roomAt(a)!)!.walk(source, goal);
+			known(a, b).set(`${a} ${b}`, walk);
+			known(a, b).set(`${b} ${a}`, walk && { ...walk, points: walk.points.toReversed() });
+		}
+		function* across(a: number, b: number): Generator<Move> {
+			const walk = known(a, b).get(`${a} ${b}`);
+			if (walk) yield { from: a, to: b, way: 'walk', cost: walk.effort, length: walk.distance, walk };
+			if (isWalkKnown(a, b)) return;
+			const [p, q] = [a, b].map((i) => (i >= START ? targetAt(i)! : { center: at(i), radius: 0 }));
+			const straight = Math.max(0, Math.hypot(p.center[0] - q.center[0], p.center[1] - q.center[1]) - p.radius - q.radius);
+			yield { from: a, to: b, way: 'walk', cost: straight, length: straight, isGuess: true };
+		}
+		function* movesFrom(i: number): Generator<Move> {
+			if (i === END) return;
+			if (i === START && starts) {
+				for (const [node, { distance }] of starts) yield { from: i, to: node, way: 'walk', cost: distance, length: distance, isJoin: true };
+				return;
+			}
+			if (i !== START) {
+				for (const { to: next, way, length } of links[i]) {
+					yield { from: i, to: next, way, length, cost: length + (way === 'elevator' ? ELEVATOR_PENALTY : 0) };
+				}
+				const end = ends?.get(i);
+				if (end) yield { from: i, to: END, way: 'walk', cost: end.distance, length: end.distance, isJoin: true };
+			}
+			const room = i === START ? startRoom! : nodes[i].room;
+			if (i !== START && !doorsOf(room).has(i)) return;
+			if (!planOfRoom(room)) return;
+			for (const door of doorsOf(room)) if (door !== i) yield* across(i, door);
+			if (room === endRoom) yield* across(i, END);
+		}
+
+		/** Dijkstra's algorithm. The network is so small that it needs no priority queue. */
+		function search(): Move[] | undefined {
+			const cost = new Map([[START, 0]]);
+			const cameFrom = new Map<number, Move>();
+			const done = new Set<number>();
+			while (!done.has(END)) {
+				let current = -1;
+				let lowest = Infinity;
+				for (const [i, c] of cost) if (c < lowest && !done.has(i)) [current, lowest] = [i, c];
+				if (current < 0) return undefined;
+				done.add(current);
+				for (const move of movesFrom(current)) {
+					if (lowest + move.cost >= (cost.get(move.to) ?? Infinity)) continue;
+					cost.set(move.to, lowest + move.cost);
+					cameFrom.set(move.to, move);
+				}
+			}
+			const moves: Move[] = [];
+			for (let i = END; i !== START; i = moves[0].from) moves.unshift(cameFrom.get(i)!);
+			return moves;
+		}
+
+		// Exploring all floors would take too long. But the straight distance is never longer than the real one, so once
+		// the best route contains no guesses, there cannot be a better one.
+		for (;;) {
+			const moves = search();
+			const guesses = moves?.filter((move) => move.isGuess);
+			if (!moves || !guesses) return undefined;
+			if (!guesses.length) return { moves, startRoom, endRoom };
+			guesses.forEach(explore);
+		}
+	}
+
+	/** `places` are the start, all points in between, and the end. */
+	function describe(places: Place[], moves: Move[]): Step[] {
+		/** `from` and `to` are positions in `places`. */
 		interface Run { way: Way; room: number; from: number; to: number; distance: number }
-		const points = [nodes[start], ...path.map((link) => nodes[link.to])];
 		const runs: Run[] = [];
-		for (const [i, { way, length }] of path.entries()) {
-			const { room } = points[i + 1];
+		for (const [i, { way, length }] of moves.entries()) {
+			const { room } = places[i + 1];
 			let last = runs.at(-1);
 			const before = runs.at(-2);
 			// A landing between two flights of stairs does not start a new step.
@@ -178,37 +300,48 @@ export function createRouter(venue: Venue): Router {
 			if (way === 'walk') {
 				const name = rooms.get(room)?.en ?? '';
 				// Stairwells and rooms without a name of their own do not help to find the way.
-				return distance < LANDING || points[to].isBetween || /^Space \d+$/.test(name) ? [] : [{ text: `Walk through ${name}`, distance }];
+				return distance < LANDING || places[to].isBetween || /^Space \d+$/.test(name) ? [] : [{ text: `Walk through ${name}`, distance }];
 			}
 			// Look for the floors on both sides of the stairwell. Altitudes are less reliable: some escalators have the
 			// same one at both ends.
-			const before = (points.slice(0, from + 1).findLast((p) => !p.isBetween) ?? points[from]).level;
-			const after = (points.slice(to).find((p) => !p.isBetween) ?? points[to]).level;
-			if (before === after) return [{ text: `Take the ${way} ${points[to].z > points[from].z ? 'up' : 'down'}`, distance }];
+			const before = (places.slice(0, from + 1).findLast((p) => !p.isBetween) ?? places[from]).level;
+			const after = (places.slice(to).find((p) => !p.isBetween) ?? places[to]).level;
+			if (before === after) return [{ text: `Take the ${way} ${places[to].z > places[from].z ? 'up' : 'down'}`, distance }];
 			return [{ text: `Take the ${way} ${floors.indexOf(after) > floors.indexOf(before) ? 'up' : 'down'} to ${titles.get(after)}`, distance }];
 		});
 	}
 
 	return (from, to) => {
-		const [starts, ends] = [joinsOf(from), joinsOf(to)];
-		const found = search(starts, ends);
+		const found = find(from, to);
 		if (!found) return undefined;
-		const { start, end, path } = found;
+		const moves = found.moves.filter((m) => !m.isJoin);
+		const placeOf = (i: number, [x, y]: Point): Place => {
+			const [room, { level }] = i === START ? [found.startRoom!, from] : [found.endRoom!, to];
+			return nodes[i] ?? { room, x, y, z: 0, level, isBetween: false };
+		};
+		const lineOf = (m: Move) => m.walk?.points ?? [at(m.from), at(m.to)];
 
-		const at = (i: number): Point => [nodes[i].x, nodes[i].y];
-		const parts: Route['parts'] = [{ level: nodes[start].level, points: [at(start)] }];
-		for (const { to: next } of path) {
+		// Without any other move, both places are next to the same point of the network.
+		const places = [moves.length ? placeOf(moves[0].from, lineOf(moves[0])[0]) : nodes[found.moves[0].to]];
+		const parts: Route['parts'] = [{ level: places[0].level, points: [[places[0].x, places[0].y]] }];
+		for (const move of moves) {
+			const line = lineOf(move);
+			const place = placeOf(move.to, line.at(-1)!);
+			places.push(place);
+			parts.at(-1)!.points.push(...line);
 			// The connection between two floors is drawn on both.
-			const previous = parts.at(-1)!;
-			previous.points.push(at(next));
-			if (nodes[next].level !== previous.level) parts.push({ level: nodes[next].level, points: [previous.points.at(-2)!, at(next)] });
+			if (place.level !== parts.at(-1)!.level) parts.push({ level: place.level, points: [...line] });
 		}
-		const [first, last] = [starts.get(start)!, ends.get(end)!];
+		for (const part of parts) part.points = part.points.filter((p, i, all) => !i || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1]);
+
+		const nearest = (stop: Stop, p: Point): Point => (stop.location?.type === 'space' || stop.shapes[0].length > 3 && inside(p, stop.shapes[0]) ? p : nearestOn(stop.shapes[0], p).point);
+		const [a, b] = [parts[0].points[0], parts.at(-1)!.points.at(-1)!];
 		const joins = [
-			{ level: from.level, points: [first.point, at(start)] },
-			{ level: to.level, points: [at(end), last.point] },
+			{ level: from.level, points: [nearest(from, a), a] },
+			{ level: to.level, points: [b, nearest(to, b)] },
 		];
-		const distance = first.distance + path.reduce((sum, link) => sum + link.length, 0) + last.distance;
-		return { distance, duration: distance / SPEED, parts, joins, steps: describe(start, path) };
+		const lengthOf = ([p, q]: Point[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+		const distance = joins.reduce((sum, j) => sum + lengthOf(j.points), 0) + moves.reduce((sum, m) => sum + m.length, 0);
+		return { distance, duration: distance / SPEED, parts, joins, steps: describe(places, moves) };
 	};
 }

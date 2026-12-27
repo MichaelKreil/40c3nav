@@ -11,12 +11,6 @@ export function inside([x, y]: Point, ring: Point[]): boolean {
 	return result;
 }
 
-/** True if the two segments cross. Segments that only touch do not count. */
-export function crosses(a: Point, b: Point, c: Point, d: Point): boolean {
-	const side = (p: Point, q: Point, r: Point) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-	return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-}
-
 /** The point of a line or closed ring that is nearest to p. */
 export function nearestOn(line: Point[], p: Point): { point: Point; distance: number } {
 	let best = { point: line[0], distance: Math.hypot(line[0][0] - p[0], line[0][1] - p[1]) };

@@ -1,6 +1,4 @@
 /** Joins c3nav's answers to route requests into one network of paths. */
-import type { Point } from '../src/format.ts';
-import { crosses } from '../src/geometry.ts';
 
 /** The part of c3nav's answer that is used here. */
 export interface RouteAnswer {
@@ -53,29 +51,4 @@ export function joinRoutes(mapUpdate: string, answers: RouteAnswer[]): Network {
 		nodes: [...nodes.values()].sort((a, b) => a[0] - b[0]),
 		edges: [...edges.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]),
 	};
-}
-
-/**
- * In metres. Up to 20 m, every tenth route within a hall made a detour through other buildings. From 30 m on, almost none
- * did.
- */
-const MAX_SHORTCUT = 30;
-
-/**
- * The collected routes do not contain every connection. This adds the ones between nearby points in the same room,
- * unless one of the lines in `barriers` is in between.
- */
-export function shortcuts({ nodes, edges }: Pick<Network, 'nodes' | 'edges'>, barriers: (room: number) => Point[][]): Network['edges'] {
-	const known = new Set(edges.flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
-	const result: Network['edges'] = [];
-	for (const [a, room, ax, ay, az] of nodes) {
-		const lines = barriers(room);
-		for (const [b, otherRoom, bx, by, bz] of nodes) {
-			if (a >= b || room !== otherRoom || known.has(`${a} ${b}`)) continue;
-			if (Math.abs(az - bz) > 0.3 || Math.hypot(ax - bx, ay - by) > MAX_SHORTCUT) continue;
-			const isBlocked = lines.some((line) => line.some((p, i) => i > 0 && crosses([ax, ay], [bx, by], line[i - 1], p)));
-			if (!isBlocked) result.push([a, b, 0]);
-		}
-	}
-	return result;
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { joinRoutes, shortcuts, type RouteAnswer } from '../scripts/network.ts';
+import { joinRoutes, type RouteAnswer } from '../scripts/network.ts';
 import { encodePath, type Location, type Point, type Venue } from '../src/format.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey } from '../src/route.ts';
 
@@ -62,6 +62,24 @@ test('the line is complete, and the ends reach the places', () => {
 	assert.ok(Math.abs(distance - (Math.hypot(2, 5) + 50 + 3)) < 0.01);
 });
 
+test('an open hall is crossed directly, also from a place outside of it', () => {
+	const hall: Point[] = [[0, 0], [60, 0], [60, 40], [0, 40], [0, 0]];
+	const open = {
+		levels: [{ id: 1, label: '0', title: 'Level 0', index: '0' }],
+		locations: [
+			place(10, 'space', 1, 'Hall'), place(11, 'space', 1, 'Yard'), place(12, 'space', 1, 'Niche'),
+			place(20, 'poi', 1, 'Table', { point: cm(55, 35), room: 10 }),
+			place(21, 'poi', 1, 'Sofa', { point: cm(5, 42), room: 12 }),
+		],
+		rooms: [[1, [encodePath(hall, true)], 10]], halls: [[1, [encodePath(hall, true)], 0]],
+		areas: [], obstacles: [], columns: [], holes: [], stairs: [],
+		// The only known path leads from the sofa to a door at the other end of the hall.
+		paths: { points: [[10, ...cm(5, 38), 0], [10, ...cm(5, 2), 0], [11, ...cm(5, -2), 0]], links: [[0, 1, 0], [1, 2, 0]] },
+	} as unknown as Venue;
+	const { distance } = createRouter(open)(stopAtLocation(open, open.locations[4]), stopAtLocation(open, open.locations[3]))!;
+	assert.ok(distance < 1.1 * Math.hypot(50, 7), `${distance} m`);
+});
+
 test('places far from all paths have no route', () => {
 	assert.equal(route(stop(20), stop(22)), undefined);
 	assert.equal(route(stop(22), stop(20)), undefined);
@@ -85,11 +103,4 @@ test('collected routes become one network', () => {
 	]);
 	assert.deepEqual(network.nodes, [[1, 7, 10, 0, 0], [2, 7, 0, 0, 0], [3, 8, 20, 0, 0]]);
 	assert.deepEqual(network.edges, [[1, 2, 0], [1, 3, 2]]);
-});
-
-test('shortcuts stay in the room and do not cross anything', () => {
-	const nodes: [number, number, number, number, number][] = [[1, 7, 0, 0, 0], [2, 7, 5, 0, 0], [3, 7, 5, 5, 0], [4, 8, 0, 5, 0], [5, 7, 80, 0, 0], [6, 7, 1, 0, 3]];
-	const wall: Point[] = [[2, -1], [2, 1]];
-	assert.deepEqual(shortcuts({ nodes, edges: [] }, (room) => (room === 7 ? [wall] : [])), [[1, 3, 0], [2, 3, 0]]);
-	assert.deepEqual(shortcuts({ nodes, edges: [[3, 2, 0]] }, () => []), [[1, 2, 0], [1, 3, 0]]);
 });

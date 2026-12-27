@@ -33,11 +33,14 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 
 ## Directions
 
-`src/route.ts` calculates routes in the browser, so they also work offline. The network of paths comes from 100 requests
-to c3nav's public route search (`scripts/paths.ts`), which together cover the main paths. `scripts/network.ts` joins the
-answers and connects points up to 30 m apart in the same room, if nothing on the map is in between.
+`src/route.ts` calculates routes in the browser, so they also work offline:
 
-Near a place, the line is dotted, because the exact way is not known there. Travel times assume 1 m/s, like c3nav.
+- **Halls are open spaces.** `src/floor.ts` puts a grid with half-metre cells on the floor and looks for the shortest way
+  between the tables, with a preference for the aisles. `src/plan.ts` collects what is in the way.
+- **Doors, stairs and small rooms** come from a network of known paths. It is based on 100 requests to c3nav's public
+  route search (`scripts/paths.ts`), whose answers `scripts/network.ts` joins.
+
+The line is dotted where the exact way to a place is not known. Travel times assume 1 m/s, like c3nav.
 
 ## Updates
 
@@ -51,8 +54,9 @@ and publishes again if c3nav reports a change. In the settings of the repository
 
 - **Rooms are simplified.** The outer walls of the halls are exact, but c3nav gives guests only a rectangle for each
   room, and no doors. Some rooms therefore overlap or are too large. See [ROADMAP.md](ROADMAP.md).
-- **Routes can be outdated.** If c3nav closes or opens a path, this map only knows it after `npm run paths`. Every route
-  therefore has a link to the same route in c3nav.
+- **Routes can be outdated or wrong.** If c3nav closes or opens a path, this map only knows it after `npm run paths`. A
+  way through a hall can also lead past something that is not on the map. Every route therefore has a link to the same
+  route in c3nav.
 - **Routes are not step-free.** They use stairs and escalators.
 
 ## Licence and credits

@@ -1,9 +1,9 @@
 /** Turns the downloaded API responses in data/ into one compact file for the browser. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
-import { decodePath, encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
+import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
 import { inside } from '../src/geometry.ts';
-import { shortcuts, type Network } from './network.ts';
+import type { Network } from './network.ts';
 import { exactInverse, fitProjection } from './projection.ts';
 
 const parse = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -167,36 +167,16 @@ function hallShapes(): Shape[] {
 	});
 }
 
-/** The collected paths, without rooms that no longer exist and with additional shortcuts. */
+/** The collected paths, without rooms that no longer exist. */
 function paths(): Paths {
 	const network: Network = parse('paths.json');
 	const nodes = network.nodes.filter(([, room]) => levelOfSpace.has(room));
 	const index = new Map(nodes.map(([id], i) => [id, i]));
 	const edges = network.edges.filter(([a, b]) => index.has(a) && index.has(b));
 
-	const rings = (geometry: any): Point[][] =>
-		geometry?.type === 'Polygon' ? geometry.coordinates : geometry?.type === 'MultiPolygon' ? geometry.coordinates.flat() : [];
-	const things: any[] = [
-		...['obstacles', 'lineobstacles', 'columns', 'holes'].flatMap(read),
-		// Around assemblies and bars instead of through them.
-		...areas.filter(categoryOf),
-	];
-	const floorOf = (level: number) => levels.find((l) => l.id === level)?.on_top_of ?? level;
-	/** Everything that a shortcut in this room must not cross. */
-	const barriers = (id: number): Point[][] => {
-		const room = rooms.find((r) => r.id === id);
-		const floor = floorOf(room.level);
-		return [
-			...things.filter((t) => t.space === id).flatMap((t) => rings(t.buffered_geometry ?? t.geometry)),
-			...halls.filter(([level]) => level === floor).map(([, paths]) => decodePath(paths[0], true)),
-			// Small rooms inside of this one. Larger rectangles only overlap because they are simplified.
-			...rooms.filter((r) => r.id !== id && floorOf(r.level) === floor && size(r) < size(room) / 2).flatMap((r) => rings(r.geometry)),
-		];
-	};
-	const links = [...edges, ...shortcuts({ nodes, edges }, barriers)];
 	return {
 		points: nodes.map(([, room, x, y, z]) => [room, ...toCm(x, y), Math.round(z * 100)]),
-		links: links.map(([a, b, way]) => [index.get(a)!, index.get(b)!, way]),
+		links: edges.map(([a, b, way]) => [index.get(a)!, index.get(b)!, way]),
 	};
 }
 
