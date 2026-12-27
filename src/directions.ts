@@ -49,7 +49,7 @@ export function tripCard(trip: Trip, floors: Level[], actions: { close(): void; 
 	return [
 		close, element('h2', summary), ends,
 		...(route.steps.length ? [element('details', '', {}, element('summary', 'Steps'), steps)] : []),
-		element('p', '', { className: 'actions' }, shareButton(`From ${from.name} to ${to.name}`, routeHash(from, to), actions.say), official),
+		element('p', '', { className: 'actions' }, shareButton(routeHash(from, to), actions.say), official),
 	];
 }
 

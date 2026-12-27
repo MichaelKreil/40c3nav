@@ -302,7 +302,7 @@ async function start(): Promise<void> {
 		const directions = element('button', 'Directions', {
 			type: 'button', className: 'primary', onclick: () => askForStart(stopAtLocation(data.venue, place)),
 		});
-		const link = element('p', '', { className: 'actions' }, directions, shareButton(place.en, placeHash(place.id), showBriefly));
+		const link = element('p', '', { className: 'actions' }, directions, shareButton(placeHash(place.id), showBriefly));
 		card.append(close, element('h2', selected.en), element('span', selected.subtitle, { className: 'subtitle' }), link);
 		const talks = talkSection(data.venue, selected.id);
 		if (talks) card.append(talks);

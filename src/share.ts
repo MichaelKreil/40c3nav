@@ -11,11 +11,14 @@ export const pinHash = ({ key }: Pick<Stop, 'key'>) => `#pin=${key}`;
 /** Without anything else that is in the address of the page, like the tracking codes of social networks. */
 export const linkTo = (hash: string, page: string) => new URL(`./${hash}`, page).href;
 
-/** Opens the share menu of the device, or copies the link if there is none. `say` shows a short message. */
-async function share(name: string, url: string, say: (text: string) => void): Promise<void> {
+/**
+ * Opens the share menu of the device, or copies the link if there is none. It only shares the link, without any text.
+ * `say` shows a short message.
+ */
+async function share(url: string, say: (text: string) => void): Promise<void> {
 	if (navigator.share) {
 		try {
-			return await navigator.share({ title: name, text: name, url });
+			return await navigator.share({ url });
 		} catch (error) {
 			// The visitor closed the menu.
 			if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -30,8 +33,8 @@ async function share(name: string, url: string, say: (text: string) => void): Pr
 	}
 }
 
-export function shareButton(name: string, hash: string, say: (text: string) => void): HTMLButtonElement {
+export function shareButton(hash: string, say: (text: string) => void): HTMLButtonElement {
 	return element('button', 'Share', {
-		type: 'button', className: 'secondary', onclick: () => share(name, linkTo(hash, document.baseURI), say),
+		type: 'button', className: 'secondary', onclick: () => share(linkTo(hash, document.baseURI), say),
 	});
 }

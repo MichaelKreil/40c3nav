@@ -1,4 +1,4 @@
-/** A position that a visitor marks on the map and can send to others: "You can find me here". */
+/** A position that a visitor marks on the map and can send to others as a link. */
 import { Marker, type Map as MapLibre, type MapMouseEvent, type MapTouchEvent } from 'maplibre-gl';
 import { element } from './dom.ts';
 import { project, type Projection } from './format.ts';
@@ -16,14 +16,13 @@ export interface Pin {
 export function pinCard({ stop, where, own }: Pin, actions: { close(): void; directions(): void; remove(): void; say(text: string): void }): Node[] {
 	const close = element('button', '×', { type: 'button', className: 'close', onclick: actions.close });
 	close.setAttribute('aria-label', 'Close');
-	const title = own ? 'You can find me here' : 'Shared position';
 	return [
 		close,
-		element('h2', own ? 'Your pin' : title),
+		element('h2', own ? 'Your pin' : 'Shared position'),
 		element('span', where, { className: 'subtitle' }),
 		element('p', '', { className: 'actions' },
 			element('button', 'Directions', { type: 'button', className: 'primary', onclick: actions.directions }),
-			shareButton(`${title}: ${where}`, pinHash(stop), actions.say),
+			shareButton(pinHash(stop), actions.say),
 			element('button', 'Remove', { type: 'button', className: 'link', onclick: actions.remove }),
 		),
 	];
