@@ -13,6 +13,7 @@ import { prepareOffline } from './offline.ts';
 import { createRouter, stopAtLocation, stopAtPoint, stopFromKey, type Stop } from './route.ts';
 import { createSearch } from './search.ts';
 import { buildStyle, isTextVisible, loadBasemapSources } from './style.ts';
+import { talkSection } from './talks.ts';
 import { patternImage } from './patterns.ts';
 import { createPicker } from './picker.ts';
 import { applyToPage, resolveMode, savedChoice, type Scheme } from './themes.ts';
@@ -207,14 +208,15 @@ async function start(): Promise<void> {
 			query.placeholder = PLACEHOLDER;
 			drawRoute();
 		}
+		if (location && move) setLevel(mainLevel(data.venue, location.level));
+		drawSelection();
+		// Before the map moves, because it keeps clear of the card.
+		drawCard();
 		if (location && move) {
-			setLevel(mainLevel(data.venue, location.level));
 			const outline = [...data.venue.areas, ...data.venue.rooms].filter((s) => s[2] === location.id);
 			if (outline.length) fit(outline.flatMap((s) => decodePath(s[1][0], true)));
 			else if (location.point) fit([[location.point[0] / 100, location.point[1] / 100]]);
 		}
-		drawSelection();
-		drawCard();
 		history.replaceState(null, '', location ? `#${location.id}` : window.location.pathname + window.location.search);
 	}
 
@@ -240,7 +242,15 @@ async function start(): Promise<void> {
 		});
 		const link = element('p', '', { className: 'actions' }, directions);
 		card.append(close, element('h2', selected.en), element('span', selected.subtitle, { className: 'subtitle' }), link);
+		const talks = talkSection(data.venue, selected.id);
+		if (talks) card.append(talks);
 	}
+	/** Time passes while a card is open. Only replaced if something changed, so that nothing jumps or is read out again. */
+	setInterval(() => {
+		const shown = card.querySelector('.talks');
+		const fresh = shown && selected && talkSection(data.venue, selected.id);
+		if (fresh && fresh.textContent !== shown.textContent) shown.replaceWith(fresh);
+	}, 15_000);
 
 	function drawResults(): void {
 		const found = data.search(query.value);

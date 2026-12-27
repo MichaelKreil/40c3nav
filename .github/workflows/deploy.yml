@@ -30,22 +30,24 @@ jobs:
           cache: npm
       - run: npm ci
 
-      # Reuse the last download, so that c3nav is only asked for everything if the map has changed.
+      # Reuse the last download, so that c3nav is only asked for everything if the map has changed. It also
+      # contains the last talks, in case the schedule cannot be loaded.
       - name: Restore the map data
         id: restore
         uses: actions/cache/restore@v6
         with:
           path: data
-          key: data-${{ hashFiles('scripts/fetch.ts') }}-latest
-          restore-keys: data-${{ hashFiles('scripts/fetch.ts') }}-
+          key: data-${{ hashFiles('scripts/fetch.ts', 'scripts/talks.ts', 'scripts/schedule.ts') }}-latest
+          restore-keys: data-${{ hashFiles('scripts/fetch.ts', 'scripts/talks.ts', 'scripts/schedule.ts') }}-
       - run: npm run data
       - name: Look for changes
         id: map
         env:
-          PREFIX: data-${{ hashFiles('scripts/fetch.ts') }}-
+          PREFIX: data-${{ hashFiles('scripts/fetch.ts', 'scripts/talks.ts', 'scripts/schedule.ts') }}-
           RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
         run: |
-          key="$PREFIX$(jq -r .mapUpdate data/meta.json)"
+          talks=$(jq -c .talks data/talks.json | sha256sum | cut -c1-12)
+          key="$PREFIX$(jq -r .mapUpdate data/meta.json)-$talks"
           echo "key=$key" >> "$GITHUB_OUTPUT"
           if [ "$key" != "$RESTORED" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
 

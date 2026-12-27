@@ -68,6 +68,18 @@ export interface Paths {
 	links: [number, number, number][];
 }
 
+export interface Talk {
+	/** Location id of the lecture hall. */
+	place: number;
+	/** Minutes since 1970, UTC. */
+	start: number;
+	minutes: number;
+	title: string;
+	language?: string;
+	/** For the link to the schedule. */
+	slug: string;
+}
+
 /** [level id, rings, id of the location or 0] */
 export type Shape = [number, Path[], number];
 
@@ -95,6 +107,8 @@ export interface Venue {
 	/** Every path is a line, not a ring. */
 	stairs: Shape[];
 	paths: Paths;
+	/** All talks in the lecture halls, sorted by time. */
+	talks: { fetchedAt: string; list: Talk[] };
 }
 
 /** Second-order polynomial around `center`; accurate to about a millimetre across the venue. */

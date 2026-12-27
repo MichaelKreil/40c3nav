@@ -13,8 +13,8 @@ export interface Loaded {
 
 function parse(text: string): Loaded {
 	const venue = JSON.parse(text) as Venue;
-	// Data that an older version of this page has stored contains no paths.
-	if (venue.format !== 3 || !venue.paths) throw new Error('The venue data has an unknown format.');
+	// Data that an older version of this page has stored contains no paths or talks.
+	if (venue.format !== 3 || !venue.paths || !venue.talks) throw new Error('The venue data has an unknown format.');
 	return { venue, text };
 }
 

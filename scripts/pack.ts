@@ -4,6 +4,7 @@ import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
 import { inside } from '../src/geometry.ts';
 import type { Network } from './network.ts';
+import type { Lecture } from './schedule.ts';
 import { exactInverse, fitProjection } from './projection.ts';
 
 const parse = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -181,6 +182,21 @@ function paths(): Paths {
 }
 
 const simplifiedRooms = spaces.some((s) => !s.geometry);
+/** The lecture halls have the same names on the map and in the schedule. */
+function talks(): Venue['talks'] {
+	const { fetchedAt, talks }: { fetchedAt: string; talks: Lecture[] } = read('talks');
+	const stages = new Map(areas.filter((a) => categoryOf(a) === 'stage').map((a) => [(a.titles.en ?? a.title).toLowerCase(), a.id as number]));
+	const unknown = new Set(talks.map((t) => t.hall).filter((hall) => !stages.has(hall.toLowerCase())));
+	if (unknown.size) console.warn(`Not on the map, so without talks: ${[...unknown].join(', ')}`);
+	return {
+		fetchedAt,
+		list: talks.flatMap(({ hall, ...talk }) => {
+			const place = stages.get(hall.toLowerCase());
+			return place === undefined ? [] : [{ place, ...talk }];
+		}),
+	};
+}
+
 const rooms = spaces
 	.map((s) => ({ ...s, geometry: s.geometry ?? footprints[s.id] }))
 	// Large rooms first, so that they do not cover the small ones.
@@ -219,12 +235,13 @@ const venue: Venue = {
 	]),
 	stairs: shapes(read('stairs')),
 	paths: paths(),
+	talks: talks(),
 };
 
 const json = JSON.stringify(venue);
 mkdirSync(new URL('../public/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../public/venue.json', import.meta.url), json);
-console.log(`${venue.paths.points.length} points and ${venue.paths.links.length} connections for routes`);
+console.log(`${venue.paths.points.length} points and ${venue.paths.links.length} connections for routes, ${venue.talks.list.length} talks`);
 const kb = (n: number) => `${(n / 1000).toFixed(0)} KB`;
 console.log(
 	`public/venue.json: ${kb(json.length)}, gzip ${kb(gzipSync(json).length)}, brotli ${kb(brotliCompressSync(json).length)}`,

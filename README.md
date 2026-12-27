@@ -18,6 +18,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Step | File | Result |
 | --- | --- | --- |
 | Download | `scripts/fetch.ts` | API responses in `data/` |
+| Talks | `scripts/talks.ts` | `data/talks.json`: talks in the lecture halls, from the [schedule](https://api.events.ccc.de/congress/2026/schedule.json) |
 | Halls | `scripts/halls.ts` | `scripts/halls.json`: outer walls from OpenStreetMap, renewed by hand with `npm run halls` |
 | Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences |
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
@@ -47,7 +48,7 @@ The line is dotted where the exact way to a place is not known. Travel times ass
 The browser stores the venue data and looks for a newer `venue.json` once an hour while it is online.
 
 `.github/workflows/deploy.yml` publishes the site on GitHub Pages after every push to `main`. It also runs every hour,
-and publishes again if c3nav reports a change. In the settings of the repository, the source of GitHub Pages has to be
+and publishes again if the map or the talks have changed. In the settings of the repository, the source of GitHub Pages has to be
 "GitHub Actions". GitHub pauses the hourly runs if a public repository has no activity for 60 days.
 
 ## Limits
@@ -58,12 +59,14 @@ and publishes again if c3nav reports a change. In the settings of the repository
   way through a hall can also lead past something that is not on the map. Every route therefore has a link to the same
   route in c3nav.
 - **Routes are not step-free.** They use stairs and escalators.
+- **Talks can be outdated.** A change in the schedule takes an hour or more to appear. The card of a lecture hall shows
+  how old the schedule is, and links to the official one.
 
 ## Licence and credits
 
 The code is under the [MIT licence](LICENSE). It does not cover the map data (including `scripts/halls.json` and `scripts/paths.json`) and the icons:
 
-Venue data and paths: c3nav. Street map and hall outlines: © OpenStreetMap contributors (ODbL). Tiles, fonts and base style:
+Venue data and paths: c3nav. Schedule: Chaos Computer Club. Street map and hall outlines: © OpenStreetMap contributors (ODbL). Tiles, fonts and base style:
 VersaTiles. Icons: Material Symbols by Google (Apache 2.0).
 
 The c3nav maintainers do not accept contributions made with generative AI. This project was written with it, so do not
