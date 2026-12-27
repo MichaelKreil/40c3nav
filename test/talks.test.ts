@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lectures, type Schedule } from '../scripts/schedule.ts';
+import { placeFinder } from '../scripts/rooms.ts';
+import { sessions, type Schedule } from '../scripts/schedule.ts';
 import type { Talk } from '../src/format.ts';
 import { talksAt, timeOf } from '../src/talks.ts';
 
@@ -32,7 +33,27 @@ test('times are those in Hamburg, with the weekday if it is not today', () => {
 	assert.equal(timeOf(minutes('2026-12-27T23:30:00Z'), now), 'Mon 00:30');
 });
 
-test('only lecture halls are taken from the schedule, in the order of time', () => {
+test('sessions that start at the same time stay together', () => {
+	const tours = ['10:00', '12:00', '14:00', '14:00', '14:00', '15:00'].map((time, i) => talk(1, `2026-12-28T${time}+01:00`, 180, `Tour ${i}`));
+	const { current, next } = talksAt(tours, 1, minutes('2026-12-28T11:00+01:00'));
+	assert.deepEqual(current.map((t) => t.title), ['Tour 0']);
+	assert.deepEqual(next.map((t) => t.title), ['Tour 1', 'Tour 2', 'Tour 3', 'Tour 4']);
+});
+
+test('rooms of the schedule are only matched with exactly one place', () => {
+	const placeOf = placeFinder([
+		{ id: 1, en: 'Sendezentrum Stage', de: 'Sendezentrum Bühne' },
+		{ id: 2, en: 'B&B Speakers’ Corner' },
+		{ id: 3, en: 'Workshop' }, { id: 4, en: 'workshop' },
+		{ id: 5, en: 'SoS Workshop A1.a' },
+		{ id: 6, en: '⚡' },
+	], { komonin: 5, Closed: 99 });
+	assert.deepEqual(['Sendezentrum Bühne', 'Sendezentrum Stage', "b&b speakers' corner", 'SoS Workshop A1.a'].map(placeOf), [1, 1, 2, 5]);
+	assert.deepEqual(['Workshop', 'SoS Workshop', 'Sendezentrum Buhne', '???'].map(placeOf), [undefined, undefined, undefined, undefined], 'nothing is guessed');
+	assert.deepEqual(['komonin', 'Closed'].map(placeOf), [5, undefined], 'by hand, but only if the place still exists');
+});
+
+test('all rooms are taken from the schedule, in the order of time', () => {
 	const event = (date: string, title: string, language: string | null = 'en') => ({ date, duration: '01:30', title, language, slug: `slug-${title}` });
 	const schedule: Schedule = {
 		schedule: {
@@ -45,7 +66,9 @@ test('only lecture halls are taken from the schedule, in the order of time', () 
 			},
 		},
 	};
-	const found = lectures(schedule);
-	assert.deepEqual(found.map((l) => [l.hall, l.title, l.language]), [['access', 'a', 'en'], ['fork', 'b', undefined], ['fork', 'c', 'en']]);
-	assert.deepEqual([found[0].start, found[0].minutes], [minutes('2026-12-27T10:00:00Z'), 90]);
+	const found = sessions(schedule);
+	assert.deepEqual(found.map((s) => [s.room, s.title, s.language, s.hub]), [
+		['Maus', 'x', 'en', true], ['access', 'a', 'en', undefined], ['fork', 'b', undefined, undefined], ['fork', 'c', 'en', undefined],
+	]);
+	assert.deepEqual([found[1].start, found[1].minutes], [minutes('2026-12-27T10:00:00Z'), 90]);
 });

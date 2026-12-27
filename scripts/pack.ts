@@ -4,8 +4,9 @@ import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
 import { inside } from '../src/geometry.ts';
 import type { Network } from './network.ts';
-import type { Lecture } from './schedule.ts';
 import { exactInverse, fitProjection } from './projection.ts';
+import { placeFinder } from './rooms.ts';
+import type { Session } from './schedule.ts';
 
 const parse = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const read = (name: string) => parse(`../data/${name}.json`);
@@ -182,16 +183,15 @@ function paths(): Paths {
 }
 
 const simplifiedRooms = spaces.some((s) => !s.geometry);
-/** The lecture halls have the same names on the map and in the schedule. */
 function talks(): Venue['talks'] {
-	const { fetchedAt, talks }: { fetchedAt: string; talks: Lecture[] } = read('talks');
-	const stages = new Map(areas.filter((a) => categoryOf(a) === 'stage').map((a) => [(a.titles.en ?? a.title).toLowerCase(), a.id as number]));
-	const unknown = new Set(talks.map((t) => t.hall).filter((hall) => !stages.has(hall.toLowerCase())));
-	if (unknown.size) console.warn(`Not on the map, so without talks: ${[...unknown].join(', ')}`);
+	const { fetchedAt, talks }: { fetchedAt: string; talks: Session[] } = read('talks');
+	const placeOf = placeFinder(locations);
+	const unknown = new Set(talks.map((t) => t.room).filter((room) => placeOf(room) === undefined));
+	if (unknown.size) console.warn(`${unknown.size} rooms of the schedule are not on the map, see scripts/rooms.ts: ${[...unknown].join(', ')}`);
 	return {
 		fetchedAt,
-		list: talks.flatMap(({ hall, ...talk }) => {
-			const place = stages.get(hall.toLowerCase());
+		list: talks.flatMap(({ room, ...talk }) => {
+			const place = placeOf(room);
 			return place === undefined ? [] : [{ place, ...talk }];
 		}),
 	};
@@ -206,6 +206,13 @@ const halls = hallShapes();
 const [[x0, y0], [x1, y1]] = settings.initial_bounds;
 const own = (item: any) => item.id;
 
+const locations: Location[] = [
+	...levels.filter((l) => !l.on_top_of).map((l) => location({ ...l, level: l.id }, 'level')),
+	...spaces.map((s) => location(s, 'space')),
+	...areas.map((a) => location(a, 'area')),
+	...pois.map((p) => location(p, 'poi')),
+];
+
 const venue: Venue = {
 	format: 3,
 	mapUpdate: meta.mapUpdate,
@@ -217,12 +224,7 @@ const venue: Venue = {
 	levels: levels
 		.sort((a, b) => a.base_altitude - b.base_altitude)
 		.map((l) => ({ id: l.id, label: l.short_label, title: l.title, index: l.level_index, parent: l.on_top_of ?? undefined })),
-	locations: [
-		...levels.filter((l) => !l.on_top_of).map((l) => location({ ...l, level: l.id }, 'level')),
-		...spaces.map((s) => location(s, 'space')),
-		...areas.map((a) => location(a, 'area')),
-		...pois.map((p) => location(p, 'poi')),
-	],
+	locations,
 	halls,
 	rooms: shapes(rooms, own),
 	areas: shapes([...areas].sort((a, b) => size(b) - size(a)), own),

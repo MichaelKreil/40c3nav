@@ -18,7 +18,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Step | File | Result |
 | --- | --- | --- |
 | Download | `scripts/fetch.ts` | API responses in `data/` |
-| Talks | `scripts/talks.ts` | `data/talks.json`: talks in the lecture halls, from the [schedule](https://api.events.ccc.de/congress/2026/schedule.json) |
+| Talks | `scripts/talks.ts` | `data/talks.json`: talks and sessions, from the [schedule](https://api.events.ccc.de/congress/2026/schedule.json) |
 | Halls | `scripts/halls.ts` | `scripts/halls.json`: outer walls from OpenStreetMap, renewed by hand with `npm run halls` |
 | Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences |
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
@@ -67,8 +67,10 @@ and publishes again if the map or the talks have changed. In the settings of the
   way through a hall can also lead past something that is not on the map. Every route therefore has a link to the same
   route in c3nav.
 - **Routes are not step-free.** They use stairs and escalators.
-- **Talks can be outdated.** A change in the schedule takes an hour or more to appear. The card of a lecture hall shows
+- **Talks can be outdated.** A change in the schedule takes an hour or more to appear. The card of a place shows
   how old the schedule is, and links to the official one.
+- **Many sessions have no place.** Rooms of the schedule are only matched with places of the same name. `npm run pack` lists
+  the others, and they can be linked by hand in `scripts/rooms.ts`.
 
 ## Licence and credits
 

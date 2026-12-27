@@ -69,7 +69,7 @@ export interface Paths {
 }
 
 export interface Talk {
-	/** Location id of the lecture hall. */
+	/** Location id. */
 	place: number;
 	/** Minutes since 1970, UTC. */
 	start: number;
@@ -78,6 +78,8 @@ export interface Talk {
 	language?: string;
 	/** For the link to the schedule. */
 	slug: string;
+	/** Sessions outside the lecture halls are only in the Hub, not in the Fahrplan. */
+	hub?: true;
 }
 
 /** [level id, rings, id of the location or 0] */
@@ -107,7 +109,7 @@ export interface Venue {
 	/** Every path is a line, not a ring. */
 	stairs: Shape[];
 	paths: Paths;
-	/** All talks in the lecture halls, sorted by time. */
+	/** All talks and sessions with a place on the map, sorted by time. */
 	talks: { fetchedAt: string; list: Talk[] };
 }
 
