@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Point } from '../src/format.ts';
-import { areaOf, grow, paint, polygonsOf, type Mask } from '../scripts/vectorize.ts';
+import { areaOf, grow, paint, polygonsOf, seamsOf, type Mask } from '../scripts/vectorize.ts';
 
 const empty = (width = 200, height = 160): Mask => ({ width, height, data: new Uint8Array(width * height) });
 const near = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -59,4 +59,15 @@ test('corners that were cut off come back, but round columns stay round', () => 
 	paint(mask, Array.from({ length: 13 }, (_, i): Point => [60 + 9 * Math.cos((i * Math.PI) / 6), 60 + 9 * Math.sin((i * Math.PI) / 6)]));
 	const [[column]] = polygonsOf(mask);
 	assert.ok(Math.abs(areaOf(column) - 243) < 12, `${areaOf(column)} instead of 243`);
+});
+
+test('a seam is only where two buildings touch', () => {
+	const [own, all] = [empty(), empty()];
+	for (const mask of [own, all]) paint(mask, [[20, 20], [60, 20], [60, 100], [20, 100], [20, 20]]);
+	assert.deepEqual(seamsOf(own, all, 4), []);
+	paint(all, [[60, 20], [120, 20], [120, 70], [60, 70], [60, 20]]);
+	const [seam, ...others] = seamsOf(own, all, 4);
+	assert.equal(others.length, 0);
+	const [top, bottom] = seam.toSorted((a, b) => a[1] - b[1]);
+	assert.ok(near(top, [60, 20]) < 2 && near(bottom, [60, 70]) < 2, JSON.stringify(seam));
 });

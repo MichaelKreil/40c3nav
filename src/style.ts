@@ -114,10 +114,6 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			paint: { 'fill-color': c.solid ? c.hall : c.obstacle, 'fill-opacity': ['case', kind('neighbour'), c.solid ? 1 : 0, c.solid ? 1 : 0.5] },
 		},
 		{
-			id: 'closed-line', type: 'line', source: 'shapes', filter: ['any', kind('closed'), kind('neighbour')],
-			paint: { 'line-color': c.wall, 'line-width': width(0.8, 2), 'line-opacity': ['case', kind('neighbour'), c.solid ? 1 : 0, c.solid ? 1 : 0.4] },
-		},
-		{
 			// Only where the walls are not known, because the outlines of the halls are a bit too large.
 			id: 'halls', type: 'fill', source: 'shapes', filter: ['all', kind('hall'), ['!', ['has', 'exact']]],
 			paint: { 'fill-color': c.hall },
@@ -193,11 +189,21 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		{ id: 'between-obstacles', type: 'fill', source: 'shapes', filter: between('obstacle'), minzoom: 16, paint: obstaclesPaint },
 		{ id: 'between-obstacles-line', type: 'line', source: 'shapes', filter: between('obstacle'), minzoom: 16, paint: outlines(furnitureLine) },
 		{ id: 'doors', type: 'fill', source: 'shapes', filter: kind('door'), paint: { 'fill-color': c.c3nav ? '#ffffff' : c.room } },
+		{
+			// Above the openings, which can reach up to these buildings.
+			id: 'closed-line', type: 'line', source: 'shapes', filter: ['any', kind('closed'), kind('neighbour')],
+			paint: { 'line-color': c.wall, 'line-width': width(0.8, 2), 'line-opacity': ['case', kind('neighbour'), c.solid ? 1 : 0, c.solid ? 1 : 0.4] },
+		},
 		{ id: 'solid', type: 'fill', source: 'shapes', filter: kind('solid'), paint: { 'fill-color': closed } },
 		{
 			id: 'solid-line', type: 'line', source: 'shapes', filter: kind('solid'),
 			layout: { 'line-join': 'round' },
 			paint: { 'line-color': c.wall, 'line-width': width(0.5, 3) },
+		},
+		{
+			// Hides the outlines between closed parts that touch each other. In other schemes, their colours differ.
+			id: 'seams', type: 'line', source: 'shapes', filter: kind('seam'),
+			paint: { 'line-color': c.hall, 'line-width': width(2, 9), 'line-opacity': c.solid ? 1 : 0 },
 		},
 		{
 			id: 'edit-closed', type: 'fill', source: 'shapes', filter: kind('edit-closed'),
@@ -210,7 +216,8 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			paint: { 'line-color': c.wall, 'line-width': width(0.8, 5.5) },
 		},
 		{
-			id: 'walls', type: 'line', source: 'shapes', filter: kind('hall'),
+			// Not needed where the closed parts are filled, because these show the shape of the halls, too.
+			id: 'walls', type: 'line', source: 'shapes', filter: c.solid ? ['all', kind('hall'), ['!', ['has', 'exact']]] : kind('hall'),
 			layout: { 'line-join': 'round' },
 			// Shows the shape of the halls from afar. It is not exact, so it makes way for the real walls.
 			paint: { 'line-color': c.wall, 'line-width': c.solid ? width(0.8, 2) : width(1.2, 10), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.5, 1, 17.2, 0] },

@@ -117,12 +117,14 @@ export interface Venue {
 	initialLevel: number;
 	levels: Level[];
 	locations: Location[];
-	/** Outer walls of the halls, from OpenStreetMap. */
+	/** Outlines of the halls, from OpenStreetMap. */
 	halls: Shape[];
 	/** The same halls on the floors where the event does not use them. Missing in data of older versions. */
 	closed?: Shape[];
 	/** Buildings that the event does not use at all. */
 	neighbours?: Shape[];
+	/** Lines where these buildings touch each other or the walls of a hall. */
+	seams?: Shape[];
 	/** Our own additions, from scripts/edits.geojson. Missing in data of older versions. */
 	edits?: Record<EditKind, Shape[]>;
 	/** Walls and closed parts, from scripts/walls.geojson. They can have holes. Missing in data of older versions. */

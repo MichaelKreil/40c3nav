@@ -1,14 +1,16 @@
 /**
- * Traces walls, closed parts, doors and the floors of rooms from c3nav's public map images into scripts/walls.geojson,
+ * Traces walls, closed parts, unused buildings, doors and the floors of rooms from c3nav's public map images into scripts/walls.geojson,
  * because its API does not give their shapes to guests, only a rectangle for every room. Run it by hand with "npm run walls". Everything from this source is in that one file.
  */
 import { readFile, writeFile } from 'node:fs/promises';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { chromium } from 'playwright';
 import { decodePath, project, type Point, type Venue } from '../src/format.ts';
 import { inside } from '../src/geometry.ts';
 import { createCache } from '../tools/compare/cache.ts';
 import { sizeOf, tilesIn } from '../tools/compare/grid.ts';
-import { areaOf, grow, paint, polygonsOf, type Mask, type Polygon } from './vectorize.ts';
+import { readBuildings } from './buildings.ts';
+import { areaOf, grow, paint, polygonsOf, seamsOf, type Mask, type Polygon } from './vectorize.ts';
 
 /** 6 centimetres per pixel. */
 const ZOOM = 4;
@@ -16,6 +18,8 @@ const SCALE = 2 ** ZOOM;
 const TILE = 256;
 /** Square metres. Rooms that leave less than this of their rectangle free are rectangles, so its exact corners count. */
 const RECTANGULAR = 0.5;
+/** Metres by which c3nav's buildings can be larger than the outlines from OpenStreetMap. */
+const REACH = 4;
 /** The images are one pixel larger. The last row and column are the first ones of the next image. */
 const IMAGE = 257;
 const read = async (path: string) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
@@ -25,11 +29,13 @@ const spaces: { id: number; level: number; outside: boolean; geometry?: any }[] 
 const holes: { space: number; geometry: any }[] = await read('../data/holes.json');
 const footprints: Record<string, any> = await read('../data/footprints.json');
 const points = new Map<number, [level: number, x: number, y: number]>((await read('../data/locations.json')).map((l: any) => [l.id, l.point]));
-const get = createCache();
+/** Every thread asks for one image at a time, so that c3nav's server does not get more requests than from the comparison. */
+const get = createCache(undefined, undefined, undefined, 1);
 /** Older images can show the map before its last change. */
 const since = Date.parse(venue.fetchedAt);
-const browser = await chromium.launch({ channel: 'chrome' });
-const page = await browser.newPage();
+/** Every floor has its own thread and its own browser, which decodes the images. */
+const browser = isMainThread ? undefined : await chromium.launch({ channel: 'chrome' });
+const page = await browser?.newPage();
 
 /**
  * Only the brightness, because the image format blurs the colours. But some colours are as bright as closed parts, and
@@ -37,16 +43,14 @@ const page = await browser.newPage();
  * colour, but less than what is around it.
  */
 async function decode(images: Buffer[]): Promise<Buffer[]> {
-	const result = await page.evaluate(async (list) => Promise.all(list.map(async (text) => {
+	const result = await page!.evaluate(async (list) => Promise.all(list.map(async (text) => {
 		const image = await createImageBitmap(await (await fetch(`data:image/webp;base64,${text}`)).blob());
 		const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
 		context.drawImage(image, 0, 0);
 		const { data } = context.getImageData(0, 0, image.width, image.height);
 		const { width, height } = image;
-		const colors = new Uint8Array(width * height).map((_, i) => {
-			const [r, g, b] = data.subarray(i * 4, i * 4 + 3);
-			return Math.max(r, g, b) - Math.min(r, g, b);
-		});
+		const colors = new Uint8Array(width * height);
+		for (let i = 0, k = 0; i < colors.length; i++, k += 4) colors[i] = Math.max(data[k], data[k + 1], data[k + 2]) - Math.min(data[k], data[k + 1], data[k + 2]);
 		/** The strongest colour nearby. */
 		const around = (i: number) => {
 			const [x, y] = [i % width, Math.floor(i / width)];
@@ -58,8 +62,7 @@ async function decode(images: Buffer[]): Promise<Buffer[]> {
 		};
 		let out = '';
 		for (let i = 0; i < colors.length; i++) {
-			const [r, g, b] = data.subarray(i * 4, i * 4 + 3);
-			const brightness = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+			const brightness = Math.round(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
 			const isSimilar = colors[i] > 60 ? brightness < 0xb5 : colors[i] > 14 && Math.abs(brightness - 0xaa) < 6;
 			out += String.fromCharCode(isSimilar && colors[i] > 0.6 * around(i) ? 0xc0 : brightness);
 		}
@@ -100,7 +103,7 @@ function shadowsOf({ width, height, data: grey }: Mask): Mask {
 	for (let y = 2; y < height - 2; y++) {
 		for (let x = 2; x < width - 2; x++) {
 			const i = y * width + x;
-			if (grey[i] <= 0xb4 && [i - 1, i + 1, i - width, i + width].some((k) => grey[k] > 0xb4) && isShadow(i)) next.push(i);
+			if (grey[i] <= 0xb4 && (grey[i - 1] > 0xb4 || grey[i + 1] > 0xb4 || grey[i - width] > 0xb4 || grey[i + width] > 0xb4) && isShadow(i)) next.push(i);
 		}
 	}
 	// Not farther than the shadows reach, in case that an outline has a gap.
@@ -117,8 +120,9 @@ function shadowsOf({ width, height, data: grey }: Mask): Mask {
 	return { width, height, data };
 }
 
+const buildings = readBuildings();
 const features: unknown[] = [];
-for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
+async function trace({ id: level, label }: Venue['levels'][number]): Promise<void> {
 	const halls = ringsOn(level);
 	const rooms = spaces.filter((s) => main(s.level) === level).map((s) => ({ ...s, ring: (s.geometry ?? footprints[s.id]).coordinates[0] as Point[] }));
 	// Bridges and other rooms between the halls.
@@ -126,20 +130,26 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 		const [[x0, y0], [x1, y1]] = boxOf(r.ring);
 		return !r.outside && !halls.some((h) => inside([(x0 + x1) / 2, (y0 + y1) / 2], h));
 	}).map((r) => r.ring);
-	if (!halls.length && !between.length) continue;
+	if (!halls.length && !between.length) return;
 	// The opening of a floor can reach into a hall that is not used there, so not all of that hall is closed.
 	const onFloor = holes.filter((h) => rooms.some((r) => r.id === h.space)).flatMap(({ geometry }): Point[][] => (geometry.type === 'Polygon' ? [geometry.coordinates[0]] : geometry.coordinates.map((p: Point[][]) => p[0])));
 	const unused = [...new Map(venue.halls.map((s) => [JSON.stringify(s[1]), decodePath(s[1][0], true)])).values()]
 		.filter((ring) => !halls.some((h) => JSON.stringify(h) === JSON.stringify(ring)) && onFloor.some((o) => sharedArea(o, ring) > 20));
 	const areas = [...halls, ...between, ...unused];
+	const ofKind = (kind: string) => buildings.filter((b) => b.level === level && b.kind === kind).map((b) => b.ring);
+	const [closedHalls, neighbours] = [ofKind('closed'), ofKind('neighbour')];
 
-	const tiles = new Map([...areas, ...rooms.map((r) => r.ring)].flatMap((ring) => {
+	const surroundings: [Point[], margin: number][] = [
+		...[...areas, ...rooms.map((r) => r.ring)].map((ring): [Point[], number] => [ring, 1]),
+		...[...closedHalls, ...neighbours].map((ring): [Point[], number] => [ring, REACH + 1]),
+	];
+	const tiles = new Map(surroundings.flatMap(([ring, margin]) => {
 		const [[x0, y0], [x1, y1]] = boxOf(ring);
-		return tilesIn([[x0 - 1, y0 - 1], [x1 + 1, y1 + 1]], ZOOM);
+		return tilesIn([[x0 - margin, y0 - margin], [x1 + margin, y1 + margin]], ZOOM);
 	}).map((t) => [`${level}/${t.z}/${t.x}/${t.y}`, t]));
 	const answers = await Promise.all([...tiles].map(async ([key, tile]) => ({ tile, image: (await get(key, since)).image })));
 	const found = answers.filter((a) => a.image);
-	if (!found.length) continue;
+	if (!found.length) return;
 
 	const [left, top] = [Math.min(...found.map((a) => a.tile.x)), Math.min(...found.map((a) => a.tile.y))];
 	const width = (Math.max(...found.map((a) => a.tile.x)) - left + 1) * TILE;
@@ -183,7 +193,7 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 		if (v && lit.data[i]) openings.data[i] = 0;
 	});
 	const others = mask();
-	for (const ring of ringsOn(level, [...(venue.neighbours ?? []), ...(venue.closed ?? [])])) paint(others, toPixels(ring));
+	for (const ring of [...closedHalls, ...neighbours]) paint(others, toPixels(ring));
 	const otherBuildings = grow(others, SCALE);
 	// The outlines of the halls are not exact, so some outer walls are farther out.
 	grow(allowed, 2 * SCALE).data.forEach((v, i) => {
@@ -198,7 +208,6 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	for (let y = 1; y < height - 1; y++) {
 		for (let x = 1; x < width - 1; x++) {
 			const i = y * width + x;
-			if (!around.data[i] && otherBuildings.data[i]) continue;
 			if (isFill(i) && isFill(i - 1) && isFill(i + 1) && isFill(i - width) && isFill(i + width)) solid.data[i] = 1;
 			// Thin walls only have an outline.
 			else if (around.data[i] && !openings.data[i] && grey[i] > 0 && grey[i] < 0x7c) solid.data[i] = 1;
@@ -278,20 +287,43 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	}
 
 
-	// The massive parts of unused halls get another colour than the closed parts of halls in use.
-	const closed = mask();
-	for (const ring of unused) paint(closed, toPixels(ring));
-	closed.data = grow(closed, SCALE / 2).data;
-	for (const ring of [...halls, ...between]) paint(closed, toPixels(ring), 0);
-	closed.data.forEach((v, i) => {
-		if (v && !solid.data[i]) closed.data[i] = 0;
+	// Every part belongs to the nearest building. Buildings that touch each other become one shape.
+	const owners = new Uint8Array(width * height);
+	const groups = [[...halls, ...between], [...unused, ...closedHalls], neighbours].map((rings) => {
+		const painted = mask();
+		for (const ring of rings) paint(painted, toPixels(ring));
+		return painted;
 	});
-	const massive = grow(grow(closed, -SCALE / 2), SCALE);
+	for (const reach of [0, 1, REACH]) {
+		groups.forEach((painted, k) => {
+			grow(painted, reach * SCALE).data.forEach((v, i) => {
+				if (v && !owners[i]) owners[i] = k + 1;
+			});
+		});
+	}
+	// Only the massive parts of unused buildings get another colour than the closed parts of halls in use.
 	const inUse: Mask = { width, height, data: solid.data.slice() };
-	closed.data.forEach((v, i) => {
-		if (v && massive.data[i]) inUse.data[i] = 0;
-		else closed.data[i] = 0;
+	const [closed, neighbour] = [2, 3].map((owner) => {
+		const own = mask();
+		solid.data.forEach((v, i) => {
+			if (v && owners[i] === owner) own.data[i] = 1;
+		});
+		const massive = grow(grow(own, -SCALE / 2), SCALE);
+		own.data.forEach((v, i) => {
+			if (v && massive.data[i]) inUse.data[i] = 0;
+			else own.data[i] = 0;
+		});
+		return own;
 	});
+
+	// Walls along them end where they are thinner than about 12 cm. A ring that is so thin would be filled wrongly when
+	// zoomed out, see test/fill.test.ts.
+	const thick = grow(grow(inUse, -1), 1);
+	for (const own of [closed, neighbour]) {
+		grow(own, 4).data.forEach((v, i) => {
+			if (v && inUse.data[i] && !thick.data[i]) [own.data[i], inUse.data[i]] = [1, 0];
+		});
+	}
 
 	// Columns and fences are in the API, so small parts that are mostly made of them are not needed.
 	const known = mask();
@@ -314,8 +346,12 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	const isScrap = (p: Polygon) => areaOf(p[0]) < 5 * SCALE ** 2 && !p[0].some(([x, y]) => around.data[Math.floor(y) * width + Math.floor(x)]);
 	const walls = polygonsOf(inUse, 0.9, 0.03 * SCALE ** 2).filter((p) => !isKnown(p) && !isScrap(p));
 	const gaps = polygonsOf(doors, 1.1, 0.06 * SCALE ** 2);
-	const closedHalls = polygonsOf(closed, 0.9, 5 * SCALE ** 2);
-	for (const [kind, polygons] of [['solid', walls], ['door', gaps], ['closed', closedHalls]] as const) {
+	// Where a part touches another one, c3nav has no line between them.
+	for (const own of [closed, neighbour]) {
+		for (const line of seamsOf(own, solid, SCALE)) features.push({ type: 'Feature', properties: { kind: 'seam', level: label }, geometry: { type: 'LineString', coordinates: line.map(toLngLat) } });
+	}
+	const [closedParts, neighbourParts] = [closed, neighbour].map((m) => polygonsOf(m, 0.9, 5 * SCALE ** 2));
+	for (const [kind, polygons] of [['solid', walls], ['door', gaps], ['closed', closedParts], ['neighbour', neighbourParts]] as const) {
 		for (const polygon of polygons) {
 			features.push({ type: 'Feature', properties: { kind, level: label }, geometry: { type: 'Polygon', coordinates: polygon.map((ring) => ring.map(toLngLat)) } });
 		}
@@ -412,6 +448,16 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	const corners = (list: Polygon[]) => list.reduce((sum, p) => sum + p.reduce((s, r) => s + r.length - 1, 0), 0);
 	console.log(`Level ${label}: ${found.length} images, ${walls.length} closed parts with ${corners(walls)} corners, ${gaps.length} doors with ${corners(gaps)} corners, ${new Set(floors.map((f) => f.id)).size} rooms with ${corners(floors.map((f) => f.polygon))} corners${missing.length ? `, not found: ${missing.join(', ')}` : ''}`);
 }
-await browser.close();
-const source = 'Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.';
-await writeFile(new URL('walls.geojson', import.meta.url), `{"type":"FeatureCollection","source":${JSON.stringify(source)},"mapUpdate":${JSON.stringify(venue.mapUpdate)},"features":[\n${features.map((f) => JSON.stringify(f)).join(',\n')}\n]}\n`);
+
+if (isMainThread) {
+	const floors = await Promise.all(venue.levels.filter((l) => !l.parent).map((level) => new Promise<unknown[]>((resolve, reject) => {
+		const worker = new Worker(new URL(import.meta.url), { workerData: level });
+		worker.once('message', resolve).once('error', reject);
+	})));
+	const source = 'Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.';
+	await writeFile(new URL('walls.geojson', import.meta.url), `{"type":"FeatureCollection","source":${JSON.stringify(source)},"mapUpdate":${JSON.stringify(venue.mapUpdate)},"features":[\n${floors.flat().map((f) => JSON.stringify(f)).join(',\n')}\n]}\n`);
+} else {
+	await trace(workerData);
+	await browser!.close();
+	parentPort!.postMessage(features);
+}

@@ -172,6 +172,7 @@ export function paint({ width, height, data }: Mask, ring: Point[], value = 1): 
 /** Grows a mask by a number of pixels, or shrinks it if the number is negative. */
 export function grow(mask: Mask, by: number): Mask {
 	const { width, height } = mask;
+	if (!by) return { width, height, data: mask.data.slice() };
 	const value = by > 0 ? 1 : 0;
 	let { data } = mask;
 	const reach = Math.abs(by);
@@ -193,4 +194,29 @@ export function grow(mask: Mask, by: number): Mask {
 		data = next;
 	}
 	return { width, height, data };
+}
+
+/** The edges of a mask with another solid part behind them. `scale` is the number of pixels per metre. */
+export function seamsOf(own: Mask, solid: Mask, scale: number): Point[][] {
+	const { width } = own;
+	return polygonsOf(own, 0.9, 5 * scale ** 2).flat().flatMap((ring) => ring.slice(1).flatMap((b, k): Point[][] => {
+		const a = ring[k];
+		const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		const at = (d: number): Point => [a[0] + ((b[0] - a[0]) * d) / length, a[1] + ((b[1] - a[1]) * d) / length];
+		// To both sides, because holes turn the other way.
+		const isSeam = (d: number) => [-4, 4].every((side) => {
+			const [x, y] = at(d);
+			return solid.data[Math.floor(y + (side * (b[0] - a[0])) / length) * width + Math.floor(x - (side * (b[1] - a[1])) / length)];
+		});
+		const result: Point[][] = [];
+		let from = -1;
+		for (let d = 0; d <= length + 1; d++) {
+			const isIn = d <= length && isSeam(d);
+			if (isIn && from < 0) from = d;
+			if (isIn || from < 0) continue;
+			if (d - 1 - from > scale) result.push([at(from), at(d - 1)]);
+			from = -1;
+		}
+		return result;
+	}));
 }

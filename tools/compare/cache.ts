@@ -9,7 +9,8 @@ import { MAX_ZOOM } from './grid.ts';
 const SERVER = 'https://tiles.40c3.c3nav.de';
 const FOLDER = new URL('../../data/c3nav-tiles/', import.meta.url);
 export const HOUR = 3_600_000;
-const PARALLEL = 4;
+/** Requests at the same time. */
+export const PARALLEL = 4;
 
 interface Entry {
 	/** When c3nav was asked the last time. */
@@ -25,9 +26,9 @@ export interface Answer {
 }
 
 /** `path` is like "2/5/37/-25": level id, zoom level, x and y. Images from before `since` have to be checked again. */
-export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = Date.now): (path: string, since?: number) => Promise<Answer> {
+export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = Date.now, parallel = PARALLEL): (path: string, since?: number) => Promise<Answer> {
 	const running = new Map<string, Promise<Answer>>();
-	let free = PARALLEL;
+	let free = parallel;
 	const waiting: (() => void)[] = [];
 
 	async function ask(path: string, etag?: string): Promise<Response> {

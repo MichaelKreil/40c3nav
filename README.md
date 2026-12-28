@@ -48,7 +48,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
 | Link preview | `scripts/preview-image.ts` | `public/preview.png`: a picture of the map, renewed by hand with `npm run preview-image` |
-| Walls | `scripts/walls.ts` | `scripts/walls.geojson`: walls, doors and the floors of rooms, traced from c3nav's map images, renewed by hand with `npm run walls` |
+| Walls | `scripts/walls.ts` | `scripts/walls.geojson`: walls, unused buildings, doors and the floors of rooms, traced from c3nav's map images, renewed by hand with `npm run walls` |
 | Compare | `tools/compare/` | An internal page that shows differences to c3nav's images, see below |
 | Draw | `src/` | GeoJSON sources in MapLibre, one level at a time |
 
@@ -78,8 +78,8 @@ the differences in colour, and a list of the largest ones. It shows mistakes in 
 page and the images are not published.
 
 c3nav's API gives guests only a rectangle for every room, and no walls or doors. `npm run walls` traces them from the same
-images: about 1,400 of them, with 6 cm per pixel. Halls that are not used on a floor are only traced if an opening of that
-floor reaches into them. Everything from this source is in `scripts/walls.geojson` and nowhere
+images: about 2,500 of them, with 6 cm per pixel. Buildings that are not used on a floor are traced, too. Where the images do
+not show them, their outlines from OpenStreetMap stay. Everything from this source is in `scripts/walls.geojson` and nowhere
 else. Without its features, the map falls back to the rectangles. c3nav has not been asked about this, see
 [ROADMAP.md](ROADMAP.md).
 

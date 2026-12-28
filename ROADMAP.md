@@ -14,7 +14,8 @@ outlines of the rooms instead.
 
 What someone has seen on site can be drawn with `npm run compare`.
 
-When zoomed out, the outlines of the halls also cross the entrance hall, where there is no wall.
+When zoomed out, the outlines of the halls also cross the entrance hall, where there is no wall. The c3nav theme does not
+have this problem, because it does not need these outlines.
 
 The following source may not be used without permission:
 

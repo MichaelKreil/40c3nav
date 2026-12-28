@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { encodePath, LIGHT, type Category, type Location, type Paths, type Point, type Shape, type Status, type Tier, type Venue } from '../src/format.ts';
-import { inside, nearestOn } from '../src/geometry.ts';
+import { inside } from '../src/geometry.ts';
+import { readBuildings, type Building } from './buildings.ts';
 import { checkEdits } from './edits.ts';
 import type { Network } from './network.ts';
 import { exactInverse, fitProjection } from './projection.ts';
@@ -170,40 +171,30 @@ function size(item: any): number {
 	return Math.abs(sum / 2);
 }
 
-/**
- * The highest floor on which a building still stands, by its name or its id in OpenStreetMap, which knows no heights
- * here. Found with "npm run compare".
- */
-const HIGHEST: Record<string, string> = { A1: '3', A2: '1', A3: '1', A4: '3', 54048757: '3', 396533946: '3' };
-const USUALLY_HIGHEST = '2';
-
 /** The halls on the floors where the event uses a room in them, and everything else that stands there. */
 function buildings(): Required<Pick<Venue, 'halls' | 'closed' | 'neighbours'>> {
-	const toLocal = exactInverse(read('projection'));
-	const used = spaces.flatMap((s): { level: number; point: Point }[] => {
-		const point = details.get(s.id)?.point;
-		return point ? [{ level: levels.find((l) => l.id === s.level)?.on_top_of ?? s.level, point: [point[1], point[2]] }] : [];
-	});
-	const floors = levels.filter((l) => !l.on_top_of).sort((a, b) => a.base_altitude - b.base_altitude);
-	const result: ReturnType<typeof buildings> = { halls: [], closed: [], neighbours: [] };
-	for (const hall of parse('halls.json')) {
-		const ring: Point[] = hall.geometry.map((p: any) => toLocal(p.lon, p.lat));
-		const hallLevels = new Set(used.filter((u) => inside(u.point, ring)).map((u) => u.level));
-		const isHall = hall.tags.name && hallLevels.size > 0;
-		const highest = HIGHEST[hall.tags.name] ?? HIGHEST[hall.id] ?? USUALLY_HIGHEST;
-		const top = floors.findIndex((f) => f.short_label === highest);
-		floors.forEach(({ id: level }, i) => {
-			// One can walk below a roof.
-			if (hall.tags.building === 'roof' && i === 0) return;
-			if (i > top && !hallLevels.has(level)) return;
-			const list = !isHall ? result.neighbours : hallLevels.has(level) ? result.halls : result.closed;
-			// An opening can reach into a hall that is not used on this floor.
-			const parts = list === result.closed ? traced.closed.filter((t) => t.level === level && t.geometry.coordinates[0].every((p) => inside(p, ring) || nearestOn(ring, p).distance < 1)) : [];
-			if (parts.length) return void list.push(...shapes(parts));
-			list.push([level, [encodePath(ring, true)], 0]);
-		});
+	const all = readBuildings();
+	const ofKind = (kind: Building['kind'], traced: Traced[]) => [
+		// The outline from OpenStreetMap is only needed where c3nav's images show no building.
+		...all.filter((b) => b.kind === kind && (kind === 'hall' || !isTraced(b))).map(({ level, ring }): Shape => [level, [encodePath(ring, true)], 0]),
+		...shapes(traced),
+	];
+	return { halls: ofKind('hall', []), closed: ofKind('closed', traced.closed), neighbours: ofKind('neighbour', traced.neighbour) };
+}
+
+/** Whether at least half of a building is also in the traced shapes. */
+function isTraced({ level, ring }: Building): boolean {
+	const shapes = [...traced.closed, ...traced.neighbour, ...traced.solid].filter((t) => t.level === level).map((t) => t.geometry.coordinates);
+	const [xs, ys] = [0, 1].map((k) => ring.map((p) => p[k]));
+	let [all, found] = [0, 0];
+	for (let x = Math.min(...xs) + 1; x < Math.max(...xs); x += 2) {
+		for (let y = Math.min(...ys) + 1; y < Math.max(...ys); y += 2) {
+			if (!inside([x, y], ring)) continue;
+			all++;
+			if (shapes.some(([outline, ...holes]) => inside([x, y], outline) && !holes.some((h) => inside([x, y], h)))) found++;
+		}
 	}
-	return result;
+	return found > all / 2;
 }
 
 /** The shapes that were drawn by hand. */
@@ -220,12 +211,22 @@ function edits(): Venue['edits'] {
 }
 
 /** What scripts/walls.ts found in c3nav's images. The real outlines of rooms replace c3nav's rectangles. */
-const traced: Record<'solid' | 'door' | 'room' | 'closed', { level: number; id: number; geometry: { type: 'Polygon'; coordinates: Point[][] } }[]> = { solid: [], door: [], room: [], closed: [] };
+interface Traced {
+	level: number;
+	id: number;
+	geometry: { type: 'Polygon'; coordinates: Point[][] };
+}
+const traced: Record<'solid' | 'door' | 'room' | 'closed' | 'neighbour', Traced[]> = { solid: [], door: [], room: [], closed: [], neighbour: [] };
+const seams: Shape[] = [];
 {
 	const toLocal = exactInverse(read('projection'));
 	for (const { properties: { kind, level: label, id = 0 }, geometry } of parse('walls.geojson').features) {
 		const level = levels.find((l) => !l.on_top_of && l.short_label === label);
 		if (!level) continue;
+		if (kind === 'seam') {
+			seams.push([level.id, [encodePath(geometry.coordinates.map(([lng, lat]: Point) => toLocal(lng, lat)), false)], 0]);
+			continue;
+		}
 		const coordinates = geometry.coordinates.map((ring: Point[]) => ring.map(([lng, lat]) => toLocal(lng, lat)));
 		traced[kind as keyof typeof traced].push({ level: level.id, id, geometry: { type: 'Polygon', coordinates } });
 	}
@@ -340,6 +341,7 @@ const venue: Venue = {
 		.map((l) => ({ id: l.id, label: l.short_label, title: l.title, index: l.level_index, parent: l.on_top_of ?? undefined })),
 	locations,
 	...buildings(),
+	seams,
 	edits: edits(),
 	walls: shapes(traced.solid),
 	doors: shapes(traced.door),

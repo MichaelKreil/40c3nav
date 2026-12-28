@@ -91,6 +91,7 @@ export function shapeFeatures(venue: Venue): Feature[] {
 		...convert('obstacle', venue.obstacles),
 		...convert('column', venue.columns),
 		...convert('solid', venue.walls ?? []),
+		...convert('seam', venue.seams ?? [], true),
 		...convert('door', venue.doors ?? []),
 		...EDIT_KINDS.flatMap((kind) => convert(`edit-${kind}`, venue.edits?.[kind] ?? [], kind !== 'closed')),
 	];
