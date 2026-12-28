@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { belowShapes, clip, triangles } from '../src/below.ts';
+import { belowShapes, clip, cut, triangles } from '../src/below.ts';
 import { encodePath, type Point, type Shape, type Venue } from '../src/format.ts';
 
 const area = (ring: Point[]) => Math.abs(ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - y * ring[(i + 1) % ring.length][0], 0)) / 2;
@@ -21,6 +21,21 @@ test('only the part inside an opening remains', () => {
 	assert.equal(inOpening(box(4, 4, 4, 4)), 7, 'the corner outside is cut off');
 	assert.equal(inOpening(box(6, 6, 3, 3)), 0);
 	assert.equal(inOpening(box(-5, -5, 30, 30)), 75);
+});
+
+test('a cut hole becomes a part of the outline', () => {
+	const size = (polygons: Point[][][]) => sum(polygons.map((p) => p[0])) - sum(polygons.flatMap((p) => p.slice(1)));
+	const wall = [box(0, 0, 20, 20), box(1, 1, 18, 18)];
+	const left = box(-5, -5, 15, 30).slice(0, -1);
+	assert.deepEqual(cut(wall, left).map((p) => p.length), [1], 'one shape around the hole');
+	assert.equal(size(cut(wall, left)), 38);
+	assert.equal(size(cut(wall.map((r) => r.toReversed()), left)), 38, 'in whatever direction the rings turn');
+	assert.equal(cut(wall, box(5, -5, 5, 30).slice(0, -1)).length, 2, 'the wall above and the one below');
+	assert.deepEqual(cut(wall, box(-5, -5, 30, 30).slice(0, -1)).map((p) => p.length), [2], 'the hole stays if it is not cut');
+	assert.deepEqual(cut(wall, box(5, 5, 5, 5).slice(0, -1)), [], 'nothing in the middle');
+	assert.deepEqual(cut(wall, box(-5, -5, 5.01, 30).slice(0, -1)), [], 'no needles');
+	const pieces = triangles(corner).flatMap((t) => cut([box(-5, -5, 30, 30), box(2, 2, 5, 5)], t));
+	assert.equal(size(pieces), 75 - 21);
 });
 
 test('one can look through several floors, but only through their openings', () => {

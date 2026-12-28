@@ -4,6 +4,8 @@ import { CATEGORIES, type Tier } from './format.ts';
 import type { Scheme } from './themes.ts';
 
 const TILE_SERVER = 'https://tiles.versatiles.org';
+/** Pixels by which outlines may be simplified. With more, thin walls around a hall can fill a part of it, see test/fill.test.ts. */
+export const TOLERANCE = 0.05;
 
 /**
  * Zoom levels at which the symbol and the text of each tier appear, and where the label disappears again.
@@ -54,7 +56,7 @@ export function buildStyle(scheme: Scheme, basemap: Record<string, SourceSpecifi
 	const empty: SourceSpecification = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 20 };
 	return {
 		...style,
-		sources: { ...basemap, shapes: { ...empty, tolerance: 0.1 }, labels: empty, selected: empty, route: empty },
+		sources: { ...basemap, shapes: { ...empty, tolerance: TOLERANCE }, labels: empty, selected: empty, route: empty },
 		layers: [
 			...style.layers.filter((l) => l.type === 'background' || ('source' in l && l.source in basemap)),
 			...venueLayers(scheme),

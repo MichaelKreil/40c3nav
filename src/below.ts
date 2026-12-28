@@ -63,6 +63,82 @@ export function clip(ring: Point[], convex: Point[]): Point[] {
 	return result.length < 3 ? [] : [...result, result[0]];
 }
 
+/** Metres. Thinner remains cannot be seen, but the browser rounds them and can then fill the area between their ends. */
+const MIN_WIDTH = 0.03;
+
+/**
+ * The parts of a polygon with holes inside of a convex polygon that turns left. In contrast to `clip`, they have no edges
+ * on top of each other, and a hole that is cut becomes a part of the outline. The browser fills other shapes wrongly.
+ */
+export function cut(rings: Point[][], convex: Point[]): Point[][][] {
+	// Outlines turn left and holes turn right, so that the polygon is always on the left.
+	let open = rings.map((ring, i) => {
+		const points = ring.slice(0, -1);
+		return area(points) > 0 === (i === 0) ? points : points.reverse();
+	});
+	for (let i = 0; i < convex.length && open.length; i++) open = cutAt(open, convex[i], convex[(i + 1) % convex.length]);
+
+	const parts = open.map((ring) => ({ ring, size: area(ring) })).filter(({ ring, size }) => {
+		const length = ring.reduce((sum, p, i) => sum + Math.hypot(p[0] - ring[(i + 1) % ring.length][0], p[1] - ring[(i + 1) % ring.length][1]), 0);
+		return Math.abs(size) > MIN_PIECE && (2 * Math.abs(size)) / length > MIN_WIDTH;
+	});
+	const outlines = parts.filter((p) => p.size > 0).sort((a, b) => a.size - b.size).map(({ ring }) => [[...ring, ring[0]]]);
+	for (const { ring, size } of parts) {
+		// The smallest outline around it.
+		if (size < 0) outlines.find(([outline]) => inside(ring[0], outline))?.push([...ring, ring[0]]);
+	}
+	return outlines;
+}
+
+/** The parts of rings on the left of a line. Where they cross the line, every second section of it is inside. */
+function cutAt(rings: Point[][], a: Point, b: Point): Point[][] {
+	const result: Point[][] = [];
+	const chains: Point[][] = [];
+	for (const ring of rings) {
+		const sides = ring.map((p) => cross(a, b, p));
+		const first = ring.findIndex((_, i) => sides[i] >= 0 && sides.at(i - 1)! < 0);
+		if (first < 0) {
+			if (sides[0] >= 0) result.push(ring);
+			continue;
+		}
+		const crossing = (i: number, k: number): Point => {
+			const t = sides[i] / (sides[i] - sides[k]);
+			return [ring[i][0] + (ring[k][0] - ring[i][0]) * t, ring[i][1] + (ring[k][1] - ring[i][1]) * t];
+		};
+		for (let n = 0; n < ring.length; n++) {
+			const i = (first + n) % ring.length;
+			const [last, next] = [(i + ring.length - 1) % ring.length, (i + 1) % ring.length];
+			if (sides[i] < 0) continue;
+			if (sides[last] < 0) chains.push([crossing(last, i)]);
+			chains.at(-1)!.push(ring[i]);
+			if (sides[next] < 0) chains.at(-1)!.push(crossing(i, next));
+		}
+	}
+	const along = ([x, y]: Point) => x * (b[0] - a[0]) + y * (b[1] - a[1]);
+	const ends = chains.flatMap((chain, k) => [{ k, end: 0, at: along(chain[0]) }, { k, end: 1, at: along(chain.at(-1)!) }]).sort((p, q) => p.at - q.at);
+	const partner = new Map<number, (typeof ends)[number]>();
+	for (let i = 0; i + 1 < ends.length; i += 2) {
+		const [p, q] = [ends[i], ends[i + 1]];
+		partner.set(p.k * 2 + p.end, q);
+		partner.set(q.k * 2 + q.end, p);
+	}
+	const done = new Set<number>();
+	chains.forEach((_, start) => {
+		if (done.has(start)) return;
+		const ring: Point[] = [];
+		// Crossings at the same point can be in the wrong order. Then a chain has to be followed backwards.
+		let next = { k: start, end: 0 };
+		do {
+			done.add(next.k);
+			ring.push(...(next.end ? chains[next.k].toReversed() : chains[next.k]));
+			next = partner.get(next.k * 2 + 1 - next.end)!;
+		} while (next.k !== start);
+		const points = ring.filter((p, i) => p[0] !== ring.at(i - 1)![0] || p[1] !== ring.at(i - 1)![1]);
+		if (points.length > 2) result.push(points);
+	});
+	return result;
+}
+
 /** Part of the plane: convex pieces and, unless it is a part of an opening, its outline. */
 interface Region {
 	pieces: Point[][];
@@ -124,8 +200,7 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 			if (region.outline && isInside(rings[0], region.outline)) return void result.push({ part, id, rings });
 			for (const piece of region.pieces) {
 				if (apart(box, boxOf(piece))) continue;
-				const [outer, ...inner] = rings.map((r) => clip(r, piece));
-				if (outer.length) result.push({ part, id, rings: [outer, ...inner.filter((r) => r.length)] });
+				for (const polygon of cut(rings, piece)) result.push({ part, id, rings: polygon });
 			}
 		};
 		const all = items.get(floors[floor])!;
