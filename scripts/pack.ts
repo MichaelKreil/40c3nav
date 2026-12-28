@@ -1,7 +1,8 @@
 /** Turns the downloaded API responses in data/ into one compact file for the browser. */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
-import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Tier, type Venue } from '../src/format.ts';
+import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Status, type Tier, type Venue } from '../src/format.ts';
 import { inside } from '../src/geometry.ts';
 import { checkEdits } from './edits.ts';
 import type { Network } from './network.ts';
@@ -335,9 +336,12 @@ const venue: Venue = {
 	talks: talks(),
 };
 
-const json = JSON.stringify(venue);
+const version = createHash('sha256').update(JSON.stringify(venue)).digest('hex').slice(0, 12);
+const json = JSON.stringify({ version, ...venue });
 mkdirSync(new URL('../public/', import.meta.url), { recursive: true });
 writeFileSync(new URL('../public/venue.json', import.meta.url), json);
+const status: Status = { version, checkedAt: meta.checkedAt ?? meta.fetchedAt };
+writeFileSync(new URL('../public/status.json', import.meta.url), JSON.stringify(status));
 console.log(`${venue.paths.points.length} points and ${venue.paths.links.length} connections for routes, ${venue.talks.list.length} talks`);
 const kb = (n: number) => `${(n / 1000).toFixed(0)} KB`;
 console.log(

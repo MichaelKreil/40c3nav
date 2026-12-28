@@ -1,5 +1,5 @@
 /**
- * Downloads the map from the c3nav API into data/. Does nothing if the map has not changed.
+ * Downloads the map from the c3nav API into data/. If the map has not changed, it only notes the time of this check.
  * Set C3NAV_API_KEY to use a personal key instead of guest access.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -41,9 +41,11 @@ async function inParallel<T, R>(items: T[], run: (item: T) => Promise<R>): Promi
 await mkdir(DATA, { recursive: true });
 
 const update = (await get('updates/fetch/')).last_map_update as string;
+const checkedAt = new Date().toISOString();
 const access = KEY === 'anonymous' ? 'guest' : 'key';
 const previous = await readFile(new URL('meta.json', DATA), 'utf8').then(JSON.parse, () => null);
 if (previous?.mapUpdate === update && previous.access === access && !process.argv.includes('--force')) {
+	await writeFile(new URL('meta.json', DATA), JSON.stringify({ ...previous, checkedAt }));
 	console.log(`Map ${update} is already up to date (use --force to download again).`);
 	process.exit(0);
 }
@@ -76,6 +78,6 @@ for (const [name, content] of Object.entries(files)) {
 // Last, so that an interrupted run is not mistaken for a complete one.
 await writeFile(
 	new URL('meta.json', DATA),
-	JSON.stringify({ mapUpdate: update, access, fetchedAt: new Date().toISOString() }),
+	JSON.stringify({ mapUpdate: update, access, fetchedAt: new Date().toISOString(), checkedAt }),
 );
 console.log(`Downloaded map ${update}: ${files.spaces.length} rooms, ${hidden.length} of them simplified.`);

@@ -91,8 +91,18 @@ export type EditKind = (typeof EDIT_KINDS)[number];
 /** [level id, rings, id of the location or 0] */
 export type Shape = [number, Path[], number];
 
+/** public/status.json, which is so small that the browser can load it every hour. */
+export interface Status {
+	/** The same as in the venue data, unless that is newer or older. */
+	version: string;
+	/** When c3nav was asked for a new map the last time. */
+	checkedAt: string;
+}
+
 export interface Venue {
 	format: 3;
+	/** Changes with the content. Missing in data of older versions. */
+	version?: string;
 	/** c3nav's map update key: changes whenever the map changes. */
 	mapUpdate: string;
 	fetchedAt: string;

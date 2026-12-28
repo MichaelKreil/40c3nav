@@ -43,7 +43,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Talks | `scripts/talks.ts` | `data/talks.json`: talks and sessions, from the [schedule](https://api.events.ccc.de/congress/2026/schedule.json) |
 | Halls | `scripts/halls.ts` | `scripts/halls.json`: outer walls of the halls and four neighbouring buildings from OpenStreetMap, renewed by hand with `npm run halls` |
 | Own shapes | `scripts/edits.geojson` | Closed rooms, walls and doors that we drew ourselves, see [below](#comparing-with-c3nav) |
-| Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences |
+| Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences; `public/status.json`: its version and the time of the last check |
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
@@ -95,10 +95,12 @@ does not share its storage with Safari, so it needs a connection when it is open
 
 ## Updates
 
-The browser stores the venue data and looks for a newer `venue.json` once an hour while it is online.
+The browser stores the venue data. Once an hour while it is online, it loads the small `status.json`, and `venue.json` only
+if its version is a different one. "Map updated" in the corner of the map is the time when c3nav was asked for a new map the
+last time, not the time of its last change.
 
-`.github/workflows/deploy.yml` publishes the site on GitHub Pages after every push to `main`. It also runs every hour,
-and publishes again if the map or the talks have changed. In the settings of the repository, the source of GitHub Pages has to be
+`.github/workflows/deploy.yml` publishes the site on GitHub Pages after every push to `main` and once an hour, with
+the newest map and talks. In the settings of the repository, the source of GitHub Pages has to be
 "GitHub Actions". GitHub pauses the hourly runs if a public repository has no activity for 60 days.
 
 ## Limits

@@ -3,7 +3,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { keepNear, minZoom, paddingFor, viewOf } from './camera.ts';
-import { keepUpdated, loadVenue } from './data.ts';
+import { keepUpdated, lastUpdate, loadVenue } from './data.ts';
 import { floorButtons, routeFeatures, tripCard, type Trip } from './directions.ts';
 import { element } from './dom.ts';
 import { CATEGORIES, decodePath, project, unproject, type Category, type Location, type Point, type Venue } from './format.ts';
@@ -406,9 +406,9 @@ async function start(): Promise<void> {
 	};
 
 	function drawStatus(): void {
-		const time = new Date(data.venue.fetchedAt).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+		const time = lastUpdate(data.venue).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 		const source = element('a', 'GitHub', { href: 'https://github.com/michaelkreil/40c3nav', target: '_blank', rel: 'noopener' });
-		$('status').replaceChildren(`Map from ${time} · ${navigator.onLine ? '' : 'offline · '}`, source);
+		$('status').replaceChildren(`Map updated ${time} · ${navigator.onLine ? '' : 'offline · '}`, source);
 	}
 	window.addEventListener('online', drawStatus);
 	window.addEventListener('offline', drawStatus);
@@ -516,8 +516,7 @@ async function start(): Promise<void> {
 		drawLevel();
 		drawCard();
 		drawResults();
-		drawStatus();
-	});
+	}, drawStatus);
 	if (import.meta.env.PROD) map.once('idle', () => prepareOffline(map, data.venue, workerUrl));
 	if (import.meta.env.DEV) Object.assign(window, { map });
 }

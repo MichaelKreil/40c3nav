@@ -58,7 +58,7 @@ export async function prepareOffline(map: MapLibre, venue: Venue, workerUrl: str
 		const loaded = performance
 			.getEntriesByType('resource')
 			.map((entry) => entry.name)
-			.filter((url) => /^https?:/.test(url) && !url.endsWith('/venue.json'));
+			.filter((url) => /^https?:/.test(url) && !/\/(venue|status)\.json$/.test(url));
 		const urls = new Set([
 			new URL('./', document.baseURI).href,
 			new URL(workerUrl, document.baseURI).href,
