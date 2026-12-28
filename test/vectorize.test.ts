@@ -48,3 +48,15 @@ test('growing and shrinking closes small gaps', () => {
 	assert.equal(others.length, 0);
 	assert.ok(Math.abs(areaOf(closed[0]) - 40 * 20) < 5);
 });
+
+test('corners that were cut off come back, but round columns stay round', () => {
+	const mask: Mask = { width: 120, height: 120, data: new Uint8Array(120 * 120) };
+	paint(mask, [[10, 10], [84, 10], [90, 16], [90, 70], [10, 70], [10, 10]]);
+	const [[room]] = polygonsOf(mask);
+	assert.equal(room.length, 5, 'four corners');
+	assert.ok(room.some(([x, y]) => Math.hypot(x - 90, y - 10) < 1), 'also the one that was cut off');
+	mask.data.fill(0);
+	paint(mask, Array.from({ length: 13 }, (_, i): Point => [60 + 9 * Math.cos((i * Math.PI) / 6), 60 + 9 * Math.sin((i * Math.PI) / 6)]));
+	const [[column]] = polygonsOf(mask);
+	assert.ok(Math.abs(areaOf(column) - 243) < 12, `${areaOf(column)} instead of 243`);
+});

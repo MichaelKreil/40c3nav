@@ -7,6 +7,8 @@ import { mix, type Scheme } from './themes.ts';
 const TILE_SERVER = 'https://tiles.versatiles.org';
 /** Pixels by which outlines may be simplified. With more, thin walls around a hall can fill a part of it, see test/fill.test.ts. */
 export const TOLERANCE = 0.05;
+/** Tiles are not needed above this zoom level, because their corners are exact to 5 mm. Every level can have wrongly filled shapes. */
+export const TILE_ZOOM = 19;
 
 /**
  * Zoom levels at which the symbol and the text of each tier appear, and where the label disappears again.
@@ -54,7 +56,7 @@ export async function loadBasemapSources(scheme: Scheme): Promise<Record<string,
 /** The complete style. Its layers are the same in every scheme, only their colours differ. */
 export function buildStyle(scheme: Scheme, basemap: Record<string, SourceSpecification>): StyleSpecification {
 	const style = basemapStyle(scheme);
-	const empty: SourceSpecification = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 20 };
+	const empty: SourceSpecification = { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: TILE_ZOOM };
 	return {
 		...style,
 		sources: { ...basemap, shapes: { ...empty, tolerance: TOLERANCE }, labels: empty, selected: empty, route: empty },
@@ -91,7 +93,7 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 	const furniture: ExpressionSpecification = ['case', ['has', 'light'], light, c.obstacle];
 	const furnitureLine: ExpressionSpecification = ['case', ['has', 'light'], lightLine, c.obstacleLine];
 	const outlines = (color: string | ExpressionSpecification): LineLayerSpecification['paint'] => ({
-		'line-color': color, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.4, 21, 2.7],
+		'line-color': color, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.084, 21, 2.7],
 		'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, 1],
 	});
 	/** Lines cannot lie below the shade of an opening, so they get its colour. */

@@ -7,12 +7,14 @@ import type { Feature, Polygon } from 'geojson';
 import { clip, cut } from '../src/below.ts';
 import type { Point, Venue } from '../src/format.ts';
 import { belowFeatures, collection, shapeFeatures } from '../src/geo.ts';
-import { TOLERANCE } from '../src/style.ts';
+import { TILE_ZOOM, TOLERANCE } from '../src/style.ts';
 
 /** Square metres. Smaller mistakes come from rounding, and nobody sees them. */
 const ALLOWED = 20;
 /** Corners in a tile, and how many of them are in a pixel. */
 const [EXTENT, PER_PIXEL] = [8192, 16];
+/** Pixels around a tile that also belong to it, as in MapLibre. */
+const MARGIN = 128;
 const VENUE = new URL('../public/venue.json', import.meta.url);
 
 /** The size of the world at the latitude of the venue, in metres. */
@@ -26,8 +28,8 @@ const signedArea = (ring: Point[]) => ring.reduce((sum, [x, y], i) => {
 	return sum + (x * v - u * y) / 2;
 }, 0);
 
-/** The area that MapLibre fills in one tile: rings that turn like the first one start a new polygon, others are holes. */
-function filled(rings: Point[][]): number {
+/** The area that MapLibre fills too much in one tile: rings that turn like the first one start a new polygon, others are holes. */
+function excess(rings: Point[][]): number {
 	const polygons: Point[][][] = [];
 	const direction = Math.sign(rings.map(signedArea).find((a) => a) ?? 0);
 	for (const ring of rings) {
@@ -39,31 +41,33 @@ function filled(rings: Point[][]): number {
 		let start = 0;
 		const triangles = earcut(corners.flat(), polygon.slice(0, -1).map((ring) => (start += ring.length)));
 		for (let i = 0; i < triangles.length; i += 3) sum += Math.abs(signedArea([0, 1, 2].map((k) => corners[triangles[i + k]])));
-		return sum;
+		const [outer, ...holes] = polygon.map((ring) => Math.abs(signedArea(ring)));
+		return sum - holes.reduce((a, b) => a - b, outer);
 	}, 0);
 }
 
-/** Shapes that look wrong at a zoom level, because the browser rounds their corners and then fills too much. */
+/** Shapes that look wrong at a zoom level, because the browser cuts them into tiles, rounds their corners and then fills too much. */
 function wrong(features: Feature<Polygon>[], zoom: number): string[] {
 	const size = 2 ** zoom;
-	const outlines = features.map((f) => f.geometry.coordinates.map((ring) => ring.map(toWorld)));
+	const outlines = features.map((f) => f.geometry.coordinates[0].map(toWorld));
 	const index = new GeoJSONVT(collection(features.map((f, i) => ({ ...f, properties: { i } }))), {
-		maxZoom: 20, tolerance: TOLERANCE * PER_PIXEL, extent: EXTENT, buffer: 0, indexMaxZoom: 5,
+		maxZoom: TILE_ZOOM, tolerance: TOLERANCE * PER_PIXEL, extent: EXTENT, buffer: MARGIN * PER_PIXEL, indexMaxZoom: 5,
 	});
-	const all = outlines.flatMap(([ring]) => ring.map((p) => p.map((v) => Math.floor(v * size))));
-	const areas = features.map(() => 0);
-	for (const tile of new Set(all.map(String))) {
-		const [x, y] = tile.split(',').map(Number);
-		for (const { geometry, tags } of index.getTile(zoom, x, y)?.features ?? []) {
-			areas[tags!.i] += filled(geometry as unknown as Point[][]) * (WORLD / size / EXTENT) ** 2;
-		}
+	const tiles = new Set<string>();
+	for (const ring of outlines) {
+		const [[left, right], [top, bottom]] = [0, 1].map((k) => {
+			const values = ring.map((p) => p[k] * size);
+			return [Math.floor(Math.min(...values)), Math.floor(Math.max(...values))];
+		});
+		for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) tiles.add(`${x},${y}`);
 	}
-	return features.flatMap((f, i) => {
-		// Close to zero, because coordinates of the whole world are not exact enough to calculate areas.
-		const [[left, top]] = outlines[i][0];
-		const [outer, ...holes] = outlines[i].map((ring) => Math.abs(signedArea(ring.map(([x, y]) => [(x - left) * WORLD, (y - top) * WORLD]))));
-		const real = holes.reduce((a, b) => a - b, outer);
-		return areas[i] - real > ALLOWED ? [`${f.properties!.part ?? f.properties!.kind}: ${Math.round(real)} m² become ${Math.round(areas[i])} m²`] : [];
+	return [...tiles].flatMap((tile) => {
+		const [x, y] = tile.split(',').map(Number);
+		return (index.getTile(zoom, x, y)?.features ?? []).flatMap(({ geometry, tags }) => {
+			const area = excess(geometry as unknown as Point[][]) * (WORLD / size / EXTENT) ** 2;
+			const { part, kind, level } = features[tags!.i].properties!;
+			return area > ALLOWED ? [`${part ?? kind} on level ${level}: ${Math.round(area)} m² too much in tile ${zoom}/${tile}`] : [];
+		});
 	});
 }
 
@@ -86,7 +90,7 @@ test('no shape on any floor covers more than it should', { skip }, () => {
 	const venue: Venue = JSON.parse(readFileSync(VENUE, 'utf8'));
 	const shapes = [shapeFeatures(venue), ...venue.levels.filter((l) => !l.parent).map((l) => belowFeatures(venue, l.id))]
 		.map((features) => features.filter((f): f is Feature<Polygon> => f.geometry.type === 'Polygon'));
-	for (const zoom of [14, 15, 16, 17, 18, 19]) {
+	for (let zoom = 14; zoom <= TILE_ZOOM; zoom++) {
 		// Furniture only appears later.
 		const isVisible = (f: Feature) => zoom >= 16 || (f.properties!.part ?? f.properties!.kind) !== 'obstacle';
 		for (const features of shapes) assert.deepEqual(wrong(features.filter(isVisible), zoom), [], `at zoom ${zoom}`);

@@ -117,9 +117,32 @@ function sharpen(ring: Point[], kept: number[]): Point[] {
 	});
 }
 
+/** Replaces the short edge at a corner that was cut off by the corner itself, but only between two much longer edges. */
+function restore(ring: Point[]): Point[] {
+	const result = ring.slice();
+	for (let i = 0; i < result.length && result.length > 4; i++) {
+		const n = result.length;
+		const [a, b, c, d] = [0, 1, 2, 3].map((k) => result[(i + k) % n]);
+		const length = Math.hypot(c[0] - b[0], c[1] - b[1]);
+		const [before, after] = [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(d[0] - c[0], d[1] - c[1])];
+		if (length > 9 || Math.min(before, after) < Math.max(8, 1.5 * length)) continue;
+		const [ux, uy, vx, vy] = [(b[0] - a[0]) / before, (b[1] - a[1]) / before, (d[0] - c[0]) / after, (d[1] - c[1]) / after];
+		const cross = ux * vy - uy * vx;
+		if (Math.abs(cross) < 0.5) continue;
+		const t = ((c[0] - b[0]) * vy - (c[1] - b[1]) * vx) / cross;
+		const met: Point = [b[0] + t * ux, b[1] + t * uy];
+		// The edges have to meet behind the short one, and not far from it.
+		if (t < 0 || (met[0] - c[0]) * vx + (met[1] - c[1]) * vy > 0 || Math.max(t, Math.hypot(met[0] - c[0], met[1] - c[1])) > length) continue;
+		result[(i + 1) % n] = met;
+		result.splice((i + 2) % n, 1);
+		i = -1;
+	}
+	return result;
+}
+
 /** All shapes of a mask in pixels. Holes smaller than `least` pixels are filled, and shapes smaller than that left out. */
 export function polygonsOf(mask: Mask, tolerance = 0.9, least = 4): Polygon[] {
-	const simplify = (ring: Point[]) => sharpen(ring, corners(ring, tolerance));
+	const simplify = (ring: Point[]) => restore(sharpen(ring, corners(ring, tolerance)));
 	const rings = contours(mask).filter((ring) => areaOf(ring) >= least).map((ring) => ({ ring, area: signedArea(ring) }));
 	const outlines = rings.filter((r) => r.area > 0).sort((a, b) => a.area - b.area).map(({ ring }) => ({ ring, polygon: [simplify(ring)] }));
 	for (const { ring, area } of rings) {

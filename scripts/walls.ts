@@ -14,6 +14,8 @@ import { areaOf, grow, paint, polygonsOf, type Mask, type Polygon } from './vect
 const ZOOM = 4;
 const SCALE = 2 ** ZOOM;
 const TILE = 256;
+/** Square metres. Rooms that leave less than this of their rectangle free are rectangles, so its exact corners count. */
+const RECTANGULAR = 0.5;
 /** The images are one pixel larger. The last row and column are the first ones of the next image. */
 const IMAGE = 257;
 const read = async (path: string) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
@@ -30,8 +32,9 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
 
 /**
- * Only the brightness, because the image format blurs the colours. Some colours on the darker floor below are as bright as
- * closed parts, so they become a bit brighter.
+ * Only the brightness, because the image format blurs the colours. But some colours are as bright as closed parts, and
+ * strong ones like red are as dark as outlines, so they become brighter. The grey next to them also gets some of the
+ * colour, but less than what is around it.
  */
 async function decode(images: Buffer[]): Promise<Buffer[]> {
 	const result = await page.evaluate(async (list) => Promise.all(list.map(async (text) => {
@@ -39,12 +42,26 @@ async function decode(images: Buffer[]): Promise<Buffer[]> {
 		const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
 		context.drawImage(image, 0, 0);
 		const { data } = context.getImageData(0, 0, image.width, image.height);
+		const { width, height } = image;
+		const colors = new Uint8Array(width * height).map((_, i) => {
+			const [r, g, b] = data.subarray(i * 4, i * 4 + 3);
+			return Math.max(r, g, b) - Math.min(r, g, b);
+		});
+		/** The strongest colour nearby. */
+		const around = (i: number) => {
+			const [x, y] = [i % width, Math.floor(i / width)];
+			let most = 0;
+			for (let v = Math.max(0, y - 4); v <= Math.min(height - 1, y + 4); v += 2) {
+				for (let u = Math.max(0, x - 4); u <= Math.min(width - 1, x + 4); u += 2) most = Math.max(most, colors[v * width + u]);
+			}
+			return most;
+		};
 		let out = '';
-		for (let i = 0; i < data.length; i += 4) {
-			const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+		for (let i = 0; i < colors.length; i++) {
+			const [r, g, b] = data.subarray(i * 4, i * 4 + 3);
 			const brightness = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-			const isColored = Math.max(r, g, b) - Math.min(r, g, b) > 14;
-			out += String.fromCharCode(isColored && Math.abs(brightness - 0xaa) < 6 ? 0xc0 : brightness);
+			const isSimilar = colors[i] > 60 ? brightness < 0xb5 : colors[i] > 14 && Math.abs(brightness - 0xaa) < 6;
+			out += String.fromCharCode(isSimilar && colors[i] > 0.6 * around(i) ? 0xc0 : brightness);
 		}
 		return btoa(out);
 	})), images.map((i) => i.toString('base64')));
@@ -64,6 +81,40 @@ function sharedArea(a: Point[], b: Point[]): number {
 	let count = 0;
 	for (let x = x0 + 0.5; x < x1; x++) for (let y = y0 + 0.5; y < y1; y++) if (inside([x, y], a) && inside([x, y], b)) count++;
 	return count;
+}
+
+/**
+ * Walls and columns cast a soft shadow on the floor, which has the colour of closed parts somewhere. But those always
+ * have an outline, or at least a flat colour. So everything else that one reaches from the floor is a shadow.
+ */
+function shadowsOf({ width, height, data: grey }: Mask): Mask {
+	const data = new Uint8Array(width * height);
+	// Some of the 25 pixels around it can differ, because the image format adds noise next to edges.
+	const isFlat = (i: number) => {
+		let count = 0;
+		for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(grey[i + y * width + x] - 0xaa) < 4) count++;
+		return count > 17;
+	};
+	const isShadow = (i: number) => grey[i] >= 0x84 && grey[i] <= 0xb4 && !data[i] && !isFlat(i);
+	let next: number[] = [];
+	for (let y = 2; y < height - 2; y++) {
+		for (let x = 2; x < width - 2; x++) {
+			const i = y * width + x;
+			if (grey[i] <= 0xb4 && [i - 1, i + 1, i - width, i + width].some((k) => grey[k] > 0xb4) && isShadow(i)) next.push(i);
+		}
+	}
+	// Not farther than the shadows reach, in case that an outline has a gap.
+	for (let step = 0; step < 0.75 * SCALE && next.length; step++) {
+		const from = next;
+		next = [];
+		for (const i of from) data[i] = 1;
+		for (const i of from) {
+			const [x, y] = [i % width, Math.floor(i / width)];
+			if (x < 3 || y < 3 || x > width - 4 || y > height - 4) continue;
+			for (const k of [i - 1, i + 1, i - width, i + width]) if (isShadow(k)) next.push(k);
+		}
+	}
+	return { width, height, data };
 }
 
 const features: unknown[] = [];
@@ -115,6 +166,7 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	for (const { space, geometry } of holes) {
 		if (rooms.some((r) => r.id === space)) for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) paint(openings, toPixels(polygon[0]));
 	}
+	const allOpenings: Mask = { width, height, data: openings.data.slice() };
 	// Elevators can stand in an opening. The rectangles of such small rooms are exact, but do not include the walls.
 	const small = mask();
 	for (const { ring } of rooms) if (areaOf(ring) < 15) paint(small, toPixels(ring));
@@ -140,8 +192,9 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 
 	// Closed parts are #aaaaaa with an outline of #666666. Tables have the same shape in other greys, with an outline of
 	// #8c8c8c. So the search starts from pixels that only closed parts have.
-	let solid = mask();
-	const isFill = (i: number) => Math.abs(grey[i] - 0xaa) < 2;
+	const solid = mask();
+	const shadows = shadowsOf({ width, height, data: grey });
+	const isFill = (i: number) => Math.abs(grey[i] - 0xaa) < 2 && !shadows.data[i];
 	for (let y = 1; y < height - 1; y++) {
 		for (let x = 1; x < width - 1; x++) {
 			const i = y * width + x;
@@ -158,12 +211,72 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 			if (v && grey[i] > 0 && grey[i] < brightest) solid.data[i] = 1;
 		});
 	}
-	// And the soft pixels between the outline and the inside.
-	solid = grow(grow(solid, 2), -2);
+	// And the soft pixels between the outlines and the inside.
+	for (let round = 0; round < 2; round++) {
+		const near = grow(solid, 1);
+		near.data.forEach((v, i) => {
+			if (v && grey[i] > 0 && grey[i] < 0xb4 && !shadows.data[i]) solid.data[i] = 1;
+		});
+	}
+	// The API has the exact shapes of the columns. Only walls that go through them or along them remain there.
+	const columns = ringsOn(level, venue.columns);
+	const pillars = mask();
+	const order = venue.levels.map((l) => l.id);
+	const isBelow = (other: number) => order.indexOf(main(other)) < order.indexOf(level);
+	// Through openings, one also sees the columns of the floors below.
+	for (const shape of venue.columns) if (isBelow(shape[0])) paint(pillars, toPixels(decodePath(shape[1][0], true)));
+	pillars.data.forEach((v, i) => {
+		if (v && !openings.data[i]) pillars.data[i] = 0;
+	});
+	for (const ring of columns) paint(pillars, toPixels(ring));
+	// The outlines of furniture on a darker floor below are as dark as walls.
+	const furniture = mask();
+	for (const shape of venue.obstacles) if (isBelow(shape[0])) paint(furniture, toPixels(decodePath(shape[1][0], true)));
+	const [outside, within] = [grow(furniture, 2), grow(furniture, -2)];
+	const freePillars = grow(pillars, 3);
+	const outlined = grow(pillars, 2);
+	const nearOpenings = grow(openings, 8);
+	outside.data.forEach((v, i) => {
+		if (v && !within.data[i] && allOpenings.data[i] && nearOpenings.data[i]) outlined.data[i] = 1;
+	});
+	const apart = mask();
+	solid.data.forEach((v, i) => {
+		if (v && !outlined.data[i]) apart.data[i] = 1;
+	});
+	const through = grow(grow(apart, 8), -8);
+	// Thin walls are columns, too. Behind them can be a closed part, which has to reach up to them.
+	const behind = mask();
+	grow(apart, 3).data.forEach((v, i) => {
+		if (v && solid.data[i] && Math.abs(grey[i] - 0xaa) < 4 && !pillars.data[i]) behind.data[i] = 1;
+	});
+	const kept = grow(behind, 2);
+	outlined.data.forEach((v, i) => {
+		if (v && !through.data[i] && !kept.data[i]) solid.data[i] = 0;
+	});
 	const doors = mask();
 	around.data.forEach((v, i) => {
 		if (v && !openings.data[i] && grey[i] > 0xfa) doors.data[i] = 1;
 	});
+
+	const floors: { id: number; polygon: Polygon }[] = [];
+	const missing: string[] = [];
+	/** The ground outside. Ramps in the halls have the same colour, but are part of a room. */
+	const isGround = (i: number) => !allowed.data[i] && Math.abs(grey[i] - 0xdc) < 3 && Math.abs(grey[i + 3] - 0xdc) < 3 && Math.abs(grey[i + 3 * width] - 0xdc) < 3;
+	for (const room of rooms) {
+		const floor = floorOf(room.ring, points.get(room.id));
+		if (!floor) {
+			missing.push(`${room.id} (${Math.round(areaOf(room.ring))} m²)`);
+			continue;
+		}
+		if (floor.share < 0.95 || (1 - floor.share) * areaOf(room.ring) > RECTANGULAR) {
+			floors.push({ id: room.id, polygon: floor.polygon });
+			continue;
+		}
+		const ring = toPixels(room.ring);
+		floors.push({ id: room.id, polygon: [ring] });
+		paint(solid, ring, 0);
+	}
+
 
 	// The massive parts of unused halls get another colour than the closed parts of halls in use.
 	const closed = mask();
@@ -181,7 +294,6 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	});
 
 	// Columns and fences are in the API, so small parts that are mostly made of them are not needed.
-	const columns = ringsOn(level, venue.columns);
 	const known = mask();
 	for (const ring of [...columns, ...ringsOn(level, venue.obstacles)]) paint(known, toPixels(ring));
 	const isKnown = (p: Polygon) => {
@@ -208,21 +320,8 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 			features.push({ type: 'Feature', properties: { kind, level: label }, geometry: { type: 'Polygon', coordinates: polygon.map((ring) => ring.map(toLngLat)) } });
 		}
 	}
-	const floors: { id: number; polygon: Polygon }[] = [];
-	const missing: string[] = [];
-	/** The ground outside. Ramps in the halls have the same colour, but are part of a room. */
-	const isGround = (i: number) => !allowed.data[i] && Math.abs(grey[i] - 0xdc) < 3 && Math.abs(grey[i + 3] - 0xdc) < 3 && Math.abs(grey[i + 3 * width] - 0xdc) < 3;
-	const pillars = mask();
-	for (const ring of columns) paint(pillars, toPixels(ring));
-	const freePillars = grow(pillars, 3);
-	for (const room of rooms) {
-		const polygon = floorOf(room.ring, points.get(room.id));
-		if (polygon) floors.push({ id: room.id, polygon });
-		else missing.push(`${room.id} (${Math.round(areaOf(room.ring))} m²)`);
-	}
-
 	/** Fills the floor from the known point of a room up to its walls and doors, but not beyond its rectangle. */
-	function floorOf(rectangle: Point[], point?: [number, number, number]): Polygon | undefined {
+	function floorOf(rectangle: Point[], point?: [number, number, number]): { polygon: Polygon; share: number } | undefined {
 		if (!point) return;
 		const ring = toPixels(rectangle);
 		const [[a, b], [c, d]] = boxOf(ring);
@@ -263,9 +362,18 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 				stack.push(next);
 			}
 		}
+		// Without the outlines of the walls, which are half inside.
+		const inner: Mask = { width: w, height: h, data: new Uint8Array(w * h) };
+		paint(inner, ring.map(([x, y]): Point => [x - x1, y - y1]));
+		let [all, covered] = [0, 0];
+		grow(inner, -5).data.forEach((v, i) => {
+			if (!v) return;
+			all++;
+			if (floor.data[i] || freePillars.data[(y1 + Math.floor(i / w)) * width + x1 + (i % w)]) covered++;
+		});
 		// A bit below the walls, so that there are no gaps.
 		const [largest] = polygonsOf(grow(floor, 4), 1.2, 0.5 * SCALE ** 2).sort((p, q) => areaOf(q[0]) - areaOf(p[0]));
-		return largest?.map((r) => r.map(([x, y]): Point => [x + x1, y + y1]));
+		return largest && { polygon: largest.map((r) => r.map(([x, y]): Point => [x + x1, y + y1])), share: all ? covered / all : 0 };
 	}
 
 	// Some rooms have several parts, and only one of them contains the known point. The other parts belong to the room with
