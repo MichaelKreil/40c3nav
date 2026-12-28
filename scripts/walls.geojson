@@ -1,4 +1,4 @@
-{"type":"FeatureCollection","source":"Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.","features":[
+{"type":"FeatureCollection","source":"Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.","mapUpdate":"bhe_tqpvku","features":[
 {"type":"Feature","properties":{"kind":"solid","level":"0"},"geometry":{"type":"Polygon","coordinates":[[[9.9763766,53.5620338],[9.9763789,53.5620324],[9.9763766,53.562031],[9.9763742,53.5620324],[9.9763766,53.5620338]]]}},
 {"type":"Feature","properties":{"kind":"solid","level":"0"},"geometry":{"type":"Polygon","coordinates":[[[9.9762891,53.5620729],[9.9762914,53.5620719],[9.9762917,53.5620707],[9.9762891,53.5620701],[9.9762868,53.5620715],[9.9762891,53.5620729]]]}},
 {"type":"Feature","properties":{"kind":"solid","level":"0"},"geometry":{"type":"Polygon","coordinates":[[[9.9739191,53.5624313],[9.9739214,53.5624292],[9.9739172,53.562428],[9.9739165,53.5624307],[9.9739191,53.5624313]]]}},

@@ -43,6 +43,13 @@ test('images are only loaded once an hour, and then only if they have changed', 
 	assert.equal(await image(), undefined);
 	assert.equal(await image(), undefined);
 	assert.equal(asked.length, 5, 'remembers that there is no image');
+
+	status = 200;
+	assert.equal((await get('2/5/37/-25', time)).image, undefined, 'checked at the time of the last change');
+	time += 1;
+	assert.equal((await get('2/5/37/-25', time)).image?.toString(), 'image 6', 'the map has changed since the last check');
+	assert.equal((await get('2/5/37/-25', time)).image?.toString(), 'image 6');
+	assert.equal(asked.length, 6);
 });
 
 test('the images are as sharp as the screen, but not sharper than necessary', () => {

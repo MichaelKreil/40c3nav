@@ -11,6 +11,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  issues: write # only to say that the walls are outdated
 
 concurrency:
   group: pages
@@ -73,3 +74,28 @@ jobs:
         with:
           path: data
           key: ${{ steps.map.outputs.key }}
+
+      # The walls are traced by hand from c3nav's images, so a new map can make them outdated. There is only one open issue
+      # at a time. If it is closed without new walls, the next one comes with the next change of the map.
+      - name: Say if the walls are outdated
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          map=$(jq -r .mapUpdate data/meta.json)
+          walls=$(jq -r 'if .features == [] then "none" else .mapUpdate end' scripts/walls.geojson)
+          if [ "$walls" = "$map" ] || [ "$walls" = none ]; then exit; fi
+          start="Trace the walls again"
+          issues=$(gh api "repos/$GH_REPO/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100")
+          known=$(jq --arg start "$start" --arg map "$map" '[.[] | select(.title | startswith($start)) | select(.state == "open" or (.title | endswith($map)))] | length' <<< "$issues")
+          if [ "$known" != 0 ]; then exit; fi
+          gh issue create --assignee "$OWNER" --title "$start for map $map" --body-file - <<END
+          c3nav has changed its map since the walls, doors and shapes of rooms were traced (map \`$walls\`, now \`$map\`). Rooms, places and talks on the page are up to date.
+
+          1. \`npm run data\`, \`npm run walls\` and then \`npm run pack\`
+          2. Look at the result with \`npm run compare\`.
+          3. Commit and push \`scripts/walls.geojson\`, and close this issue.
+
+          If the walls have not changed, only the \`mapUpdate\` in the file does. This issue can also be closed without new walls. Then the next one comes with the next change of the map.
+          END

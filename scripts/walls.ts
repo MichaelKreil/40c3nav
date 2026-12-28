@@ -24,6 +24,8 @@ const holes: { space: number; geometry: any }[] = await read('../data/holes.json
 const footprints: Record<string, any> = await read('../data/footprints.json');
 const points = new Map<number, [level: number, x: number, y: number]>((await read('../data/locations.json')).map((l: any) => [l.id, l.point]));
 const get = createCache();
+/** Older images can show the map before its last change. */
+const since = Date.parse(venue.fetchedAt);
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
 
@@ -72,7 +74,7 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 		const [[x0, y0], [x1, y1]] = boxOf(ring);
 		return tilesIn([[x0 - 1, y0 - 1], [x1 + 1, y1 + 1]], ZOOM);
 	}).map((t) => [`${level}/${t.z}/${t.x}/${t.y}`, t]));
-	const answers = await Promise.all([...tiles].map(async ([key, tile]) => ({ tile, image: (await get(key)).image })));
+	const answers = await Promise.all([...tiles].map(async ([key, tile]) => ({ tile, image: (await get(key, since)).image })));
 	const found = answers.filter((a) => a.image);
 	if (!found.length) continue;
 
@@ -264,4 +266,4 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 }
 await browser.close();
 const source = 'Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.';
-await writeFile(new URL('walls.geojson', import.meta.url), `{"type":"FeatureCollection","source":${JSON.stringify(source)},"features":[\n${features.map((f) => JSON.stringify(f)).join(',\n')}\n]}\n`);
+await writeFile(new URL('walls.geojson', import.meta.url), `{"type":"FeatureCollection","source":${JSON.stringify(source)},"mapUpdate":${JSON.stringify(venue.mapUpdate)},"features":[\n${features.map((f) => JSON.stringify(f)).join(',\n')}\n]}\n`);

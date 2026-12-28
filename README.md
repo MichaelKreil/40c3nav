@@ -104,7 +104,8 @@ and publishes again if the map or the talks have changed. In the settings of the
 ## Limits
 
 - **Walls can be outdated.** The hourly update does not renew walls, doors and the shapes of rooms. This needs
-  `npm run walls`. New rooms are rectangles until then, and so are all rooms on level Z, which has no images.
+  `npm run data`, `npm run walls` and `npm run pack`. If c3nav has changed its map since the last time, the update opens
+  an issue. New rooms are rectangles until then, and so are all rooms on level Z, which has no images.
 - **Routes can be outdated or wrong.** If c3nav closes or opens a path, this map only knows it after `npm run paths`. A
   way through a hall can also lead past something that is not on the map. Every route therefore has a link to the same
   route in c3nav.

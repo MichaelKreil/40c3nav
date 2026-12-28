@@ -24,8 +24,8 @@ export interface Answer {
 	fresh: number;
 }
 
-/** `path` is like "2/5/37/-25": level id, zoom level, x and y. */
-export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = Date.now): (path: string) => Promise<Answer> {
+/** `path` is like "2/5/37/-25": level id, zoom level, x and y. Images from before `since` have to be checked again. */
+export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = Date.now): (path: string, since?: number) => Promise<Answer> {
 	const running = new Map<string, Promise<Answer>>();
 	let free = PARALLEL;
 	const waiting: (() => void)[] = [];
@@ -42,13 +42,13 @@ export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = D
 		}
 	}
 
-	async function get(path: string): Promise<Answer> {
+	async function get(path: string, since: number): Promise<Answer> {
 		const [image, info] = ['webp', 'json'].map((type) => new URL(`${path}.${type}`, folder));
 		const old: Entry | undefined = await readFile(info, 'utf8').then(JSON.parse).catch(() => undefined);
 		const answer = async (entry: Entry): Promise<Answer> => ({
 			image: entry.exists ? await readFile(image) : undefined, fresh: Math.max(0, entry.checked + HOUR - now()),
 		});
-		if (old && now() - old.checked < HOUR) return answer(old);
+		if (old && now() - old.checked < HOUR && old.checked >= since) return answer(old);
 
 		const response = await ask(path, old?.exists ? old.etag : undefined).catch((error: Error) => error);
 		const isKnown = response instanceof Response && (response.ok || response.status === 304 || response.status === 404);
@@ -66,10 +66,10 @@ export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = D
 		return answer(entry);
 	}
 
-	return (path) => {
+	return (path, since = 0) => {
 		let result = running.get(path);
 		if (!result) {
-			result = get(path).finally(() => running.delete(path));
+			result = get(path, since).finally(() => running.delete(path));
 			running.set(path, result);
 		}
 		return result;
