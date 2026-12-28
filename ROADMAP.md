@@ -14,6 +14,8 @@ outlines of the rooms instead.
 
 What someone has seen on site can be drawn with `npm run compare`.
 
+When zoomed out, the outlines of the halls also cross the entrance hall, where there is no wall.
+
 The following source may not be used without permission:
 
 - **Hamburg Messe** publishes a ground plan of every hall and floor as a vector PDF

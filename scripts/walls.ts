@@ -58,6 +58,14 @@ const boxOf = (points: Point[]) => {
 const main = (level: number) => venue.levels.find((l) => l.id === level)?.parent ?? level;
 const ringsOn = (level: number, shapes = venue.halls) => shapes.filter((s) => main(s[0]) === level).map((s) => decodePath(s[1][0], true));
 
+/** Square metres, roughly. */
+function sharedArea(a: Point[], b: Point[]): number {
+	const [[x0, y0], [x1, y1]] = boxOf(a);
+	let count = 0;
+	for (let x = x0 + 0.5; x < x1; x++) for (let y = y0 + 0.5; y < y1; y++) if (inside([x, y], a) && inside([x, y], b)) count++;
+	return count;
+}
+
 const features: unknown[] = [];
 for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	const halls = ringsOn(level);
@@ -67,8 +75,12 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 		const [[x0, y0], [x1, y1]] = boxOf(r.ring);
 		return !r.outside && !halls.some((h) => inside([(x0 + x1) / 2, (y0 + y1) / 2], h));
 	}).map((r) => r.ring);
-	const areas = [...halls, ...between];
-	if (!areas.length) continue;
+	if (!halls.length && !between.length) continue;
+	// The opening of a floor can reach into a hall that is not used there, so not all of that hall is closed.
+	const onFloor = holes.filter((h) => rooms.some((r) => r.id === h.space)).flatMap(({ geometry }): Point[][] => (geometry.type === 'Polygon' ? [geometry.coordinates[0]] : geometry.coordinates.map((p: Point[][]) => p[0])));
+	const unused = [...new Map(venue.halls.map((s) => [JSON.stringify(s[1]), decodePath(s[1][0], true)])).values()]
+		.filter((ring) => !halls.some((h) => JSON.stringify(h) === JSON.stringify(ring)) && onFloor.some((o) => sharedArea(o, ring) > 20));
+	const areas = [...halls, ...between, ...unused];
 
 	const tiles = new Map([...areas, ...rooms.map((r) => r.ring)].flatMap((ring) => {
 		const [[x0, y0], [x1, y1]] = boxOf(ring);
@@ -143,6 +155,21 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 		if (v && !openings.data[i] && grey[i] > 0xfa) doors.data[i] = 1;
 	});
 
+	// The massive parts of unused halls get another colour than the closed parts of halls in use.
+	const closed = mask();
+	for (const ring of unused) paint(closed, toPixels(ring));
+	closed.data = grow(closed, SCALE / 2).data;
+	for (const ring of [...halls, ...between]) paint(closed, toPixels(ring), 0);
+	closed.data.forEach((v, i) => {
+		if (v && !solid.data[i]) closed.data[i] = 0;
+	});
+	const massive = grow(grow(closed, -SCALE / 2), SCALE);
+	const inUse: Mask = { width, height, data: solid.data.slice() };
+	closed.data.forEach((v, i) => {
+		if (v && massive.data[i]) inUse.data[i] = 0;
+		else closed.data[i] = 0;
+	});
+
 	// Columns and fences are in the API, so small parts that are mostly made of them are not needed.
 	const columns = ringsOn(level, venue.columns);
 	const known = mask();
@@ -163,9 +190,10 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	const grownKnown = grow(known, 2);
 	/** Remains of other buildings and lines around the halls. */
 	const isScrap = (p: Polygon) => areaOf(p[0]) < 5 * SCALE ** 2 && !p[0].some(([x, y]) => around.data[Math.floor(y) * width + Math.floor(x)]);
-	const walls = polygonsOf(solid, 0.9, 0.03 * SCALE ** 2).filter((p) => !isKnown(p) && !isScrap(p));
+	const walls = polygonsOf(inUse, 0.9, 0.03 * SCALE ** 2).filter((p) => !isKnown(p) && !isScrap(p));
 	const gaps = polygonsOf(doors, 1.1, 0.06 * SCALE ** 2);
-	for (const [kind, polygons] of [['solid', walls], ['door', gaps]] as const) {
+	const closedHalls = polygonsOf(closed, 0.9, 5 * SCALE ** 2);
+	for (const [kind, polygons] of [['solid', walls], ['door', gaps], ['closed', closedHalls]] as const) {
 		for (const polygon of polygons) {
 			features.push({ type: 'Feature', properties: { kind, level: label }, geometry: { type: 'Polygon', coordinates: polygon.map((ring) => ring.map(toLngLat)) } });
 		}

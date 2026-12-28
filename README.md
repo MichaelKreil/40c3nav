@@ -78,7 +78,8 @@ the differences in colour, and a list of the largest ones. It shows mistakes in 
 page and the images are not published.
 
 c3nav's API gives guests only a rectangle for every room, and no walls or doors. `npm run walls` traces them from the same
-images: about 1,200 of them, with 6 cm per pixel. Everything from this source is in `scripts/walls.geojson` and nowhere
+images: about 1,400 of them, with 6 cm per pixel. Halls that are not used on a floor are only traced if an opening of that
+floor reaches into them. Everything from this source is in `scripts/walls.geojson` and nowhere
 else. Without its features, the map falls back to the rectangles. c3nav has not been asked about this, see
 [ROADMAP.md](ROADMAP.md).
 

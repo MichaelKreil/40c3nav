@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Status, type Tier, type Venue } from '../src/format.ts';
-import { inside } from '../src/geometry.ts';
+import { inside, nearestOn } from '../src/geometry.ts';
 import { checkEdits } from './edits.ts';
 import type { Network } from './network.ts';
 import { exactInverse, fitProjection } from './projection.ts';
@@ -197,6 +197,9 @@ function buildings(): Required<Pick<Venue, 'halls' | 'closed' | 'neighbours'>> {
 			if (hall.tags.building === 'roof' && i === 0) return;
 			if (i > top && !hallLevels.has(level)) return;
 			const list = !isHall ? result.neighbours : hallLevels.has(level) ? result.halls : result.closed;
+			// An opening can reach into a hall that is not used on this floor.
+			const parts = list === result.closed ? traced.closed.filter((t) => t.level === level && t.geometry.coordinates[0].every((p) => inside(p, ring) || nearestOn(ring, p).distance < 1)) : [];
+			if (parts.length) return void list.push(...shapes(parts));
 			list.push([level, [encodePath(ring, true)], 0]);
 		});
 	}
@@ -217,7 +220,7 @@ function edits(): Venue['edits'] {
 }
 
 /** What scripts/walls.ts found in c3nav's images. The real outlines of rooms replace c3nav's rectangles. */
-const traced: Record<'solid' | 'door' | 'room', { level: number; id: number; geometry: { type: 'Polygon'; coordinates: Point[][] } }[]> = { solid: [], door: [], room: [] };
+const traced: Record<'solid' | 'door' | 'room' | 'closed', { level: number; id: number; geometry: { type: 'Polygon'; coordinates: Point[][] } }[]> = { solid: [], door: [], room: [], closed: [] };
 {
 	const toLocal = exactInverse(read('projection'));
 	for (const { properties: { kind, level: label, id = 0 }, geometry } of parse('walls.geojson').features) {
