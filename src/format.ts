@@ -88,6 +88,9 @@ export interface Talk {
 export const EDIT_KINDS = ['closed', 'wall', 'door'] as const;
 export type EditKind = (typeof EDIT_KINDS)[number];
 
+/** Instead of the id of a location: furniture that c3nav shows in a lighter colour. */
+export const LIGHT = -1;
+
 /** [level id, rings, id of the location or 0] */
 export type Shape = [number, Path[], number];
 

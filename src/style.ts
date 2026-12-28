@@ -1,7 +1,8 @@
 import { inlineSources, osm } from '@versatiles/style';
-import type { ExpressionSpecification, FillLayerSpecification, LayerSpecification, SourceSpecification, StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FillLayerSpecification, LayerSpecification, LineLayerSpecification, SourceSpecification, StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
+import type { BelowPart } from './below.ts';
 import { CATEGORIES, type Tier } from './format.ts';
-import type { Scheme } from './themes.ts';
+import { mix, type Scheme } from './themes.ts';
 
 const TILE_SERVER = 'https://tiles.versatiles.org';
 /** Pixels by which outlines may be simplified. With more, thin walls around a hall can fill a part of it, see test/fill.test.ts. */
@@ -84,8 +85,20 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 	const between = (name: string): ExpressionSpecification => ['all', kind(name), ['has', 'between']];
 	const onFloor = (name: string): ExpressionSpecification => ['all', kind(name), ['!', ['has', 'between']]];
 	const stairsPaint = { 'line-color': c.stairs, 'line-width': 1 };
+	// Black and white cannot be mixed.
+	const light = c.c3nav ? '#cccccc' : c.patterns ? c.obstacle : mix(c.obstacle, c.room, 0.5);
+	const lightLine = c.c3nav ? '#9c9c9c' : c.obstacleLine;
+	const furniture: ExpressionSpecification = ['case', ['has', 'light'], light, c.obstacle];
+	const furnitureLine: ExpressionSpecification = ['case', ['has', 'light'], lightLine, c.obstacleLine];
+	const outlines = (color: string | ExpressionSpecification): LineLayerSpecification['paint'] => ({
+		'line-color': color, 'line-width': ['interpolate', ['exponential', 2], ['zoom'], 16, 0.4, 21, 2.7],
+		'line-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, 1],
+	});
+	/** Lines cannot lie below the shade of an opening, so they get its colour. */
+	const shaded = (color: string): ExpressionSpecification => ['case', ['has', 'bright'], color, mix(color, c.c3nav ? '#000000' : c.hole, shade)];
+	const belowLine = (...parts: BelowPart[]): ExpressionSpecification => ['all', kind('below-line'), ['in', ['get', 'part'], ['literal', parts]]];
 	const obstaclesPaint: FillLayerSpecification['paint'] = {
-		'fill-color': c.obstacle, 'fill-outline-color': c.obstacleLine,
+		'fill-color': furniture,
 		'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, 1],
 	};
 
@@ -123,11 +136,17 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 				'fill-antialias': false,
 				'fill-color': part({
 					ground: c.ground, hall: c.hall, room: byCategory(c.room, c.room), ramp: c.area, area: byCategory(c.area, 'transparent'),
-					obstacle: c.obstacle, column: c.column, closed,
+					obstacle: furniture, column: closed, closed,
 				}, c.c3nav ? '#000000' : c.hole),
 				'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, belowOpacity(0), 17, belowOpacity(1)],
 			},
 		},
+		{
+			id: 'below-walls-line', type: 'line', source: 'shapes', filter: belowLine('closed', 'column'), minzoom: 16,
+			paint: { 'line-color': shaded(c.wall), 'line-width': width(0.5, 3) },
+		},
+		{ id: 'below-obstacles-line', type: 'line', source: 'shapes', filter: belowLine('obstacle'), minzoom: 16, paint: outlines(['case', ['has', 'light'], shaded(lightLine), shaded(c.obstacleLine)]) },
+		{ id: 'below-stairs', type: 'line', source: 'shapes', filter: belowLine('stair'), minzoom: 16.5, paint: { 'line-color': shaded(c.stairs), 'line-width': 1 } },
 		{
 			id: 'rooms-above', type: 'fill', source: 'shapes', filter: ['all', kind('room'), ['has', 'above']],
 			paint: { 'fill-color': byCategory(c.room, c.room) },
@@ -153,9 +172,14 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		},
 		{ id: 'stairs', type: 'line', source: 'shapes', filter: onFloor('stair'), minzoom: 16.5, paint: stairsPaint },
 		{ id: 'obstacles', type: 'fill', source: 'shapes', filter: onFloor('obstacle'), minzoom: 16, paint: obstaclesPaint },
+		{ id: 'obstacles-line', type: 'line', source: 'shapes', filter: onFloor('obstacle'), minzoom: 16, paint: outlines(furnitureLine) },
 		{
 			id: 'columns', type: 'fill', source: 'shapes', filter: kind('column'), minzoom: 16,
-			paint: { 'fill-color': c.column },
+			paint: { 'fill-color': closed },
+		},
+		{
+			id: 'columns-line', type: 'line', source: 'shapes', filter: kind('column'), minzoom: 16,
+			paint: { 'line-color': c.wall, 'line-width': width(0.5, 3) },
 		},
 		{ id: 'between-rooms', type: 'fill', source: 'shapes', filter: between('room'), paint: { 'fill-color': byCategory(c.room, c.room) } },
 		{
@@ -165,6 +189,7 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		{ id: 'between-ramps', type: 'fill', source: 'shapes', filter: between('ramp'), paint: { 'fill-color': c.area } },
 		{ id: 'between-stairs', type: 'line', source: 'shapes', filter: between('stair'), minzoom: 16.5, paint: stairsPaint },
 		{ id: 'between-obstacles', type: 'fill', source: 'shapes', filter: between('obstacle'), minzoom: 16, paint: obstaclesPaint },
+		{ id: 'between-obstacles-line', type: 'line', source: 'shapes', filter: between('obstacle'), minzoom: 16, paint: outlines(furnitureLine) },
 		{ id: 'doors', type: 'fill', source: 'shapes', filter: kind('door'), paint: { 'fill-color': c.c3nav ? '#ffffff' : c.room } },
 		{ id: 'solid', type: 'fill', source: 'shapes', filter: kind('solid'), paint: { 'fill-color': closed } },
 		{

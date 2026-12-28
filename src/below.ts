@@ -1,16 +1,20 @@
 /** What one can see of the lower floors through the openings of a floor. */
-import { decodePath, type Path, type Point, type Shape, type Venue } from './format.ts';
+import { decodePath, LIGHT, type Path, type Point, type Shape, type Venue } from './format.ts';
 import { inside } from './geometry.ts';
 
 const PARTS = ['hall', 'room', 'ramp', 'area', 'obstacle', 'column', 'closed'] as const;
-/** "ground" is where the lower floor has nothing. "shade" comes last and covers the whole opening. */
-export type BelowPart = (typeof PARTS)[number] | 'ground' | 'shade';
+/** "ground" is where the lower floor has nothing. "shade" covers the whole opening. */
+export type BelowPart = (typeof PARTS)[number] | 'ground' | 'shade' | 'stair';
 export interface Below {
 	part: BelowPart;
 	/** The place, for its colour, or 0. */
 	id: number;
 	/** In metres. They have to be drawn in this order. */
 	rings: Point[][];
+	/** Steps and the outlines of furniture and walls, which have to be drawn last. */
+	isLine?: true;
+	/** Stairs and escalators that lead up to this floor. They come after the shade. */
+	isBright?: true;
 }
 
 const cross = ([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
@@ -139,6 +143,21 @@ function cutAt(rings: Point[][], a: Point, b: Point): Point[][] {
 	return result;
 }
 
+/** The part of a line inside of a convex polygon that turns left. */
+function cutLine([p, q]: [Point, Point], convex: Point[]): [Point, Point] | undefined {
+	let [from, to] = [0, 1];
+	for (let i = 0; i < convex.length; i++) {
+		const [a, b] = [convex[i], convex[(i + 1) % convex.length]];
+		const [dp, dq] = [cross(a, b, p), cross(a, b, q)];
+		if (dp < 0 && dq < 0) return undefined;
+		if (dp < 0) from = Math.max(from, dp / (dp - dq));
+		else if (dq < 0) to = Math.min(to, dp / (dp - dq));
+	}
+	if (from >= to) return undefined;
+	const at = (t: number): Point => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+	return [at(from), at(to)];
+}
+
 /** Part of the plane: convex pieces and, unless it is a part of an opening, its outline. */
 interface Region {
 	pieces: Point[][];
@@ -173,7 +192,7 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 	const [items, openings] = [empty(), empty()];
 	const add = (to: typeof items, part: BelowPart, shapes: Shape[]) => {
 		for (const [level, paths, id] of shapes) {
-			const rings = decoded(paths);
+			const rings = part === 'stair' ? [decodePath(paths[0], false)] : decoded(paths);
 			to.get(floorOf.get(level)!)?.push({ part, id, rings, box: boxOf(rings[0]), between: floorOf.get(level) !== level });
 		}
 	};
@@ -183,6 +202,7 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 		closed: [...(venue.walls ?? []), ...(venue.edits?.closed ?? [])],
 	};
 	for (const part of PARTS) add(items, part, sources[part]);
+	add(items, 'stair', venue.stairs);
 	add(openings, 'ground', venue.holes);
 
 	/** How much of a region is covered. */
@@ -193,40 +213,70 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 	}
 
 	const result: Below[] = [];
-	/** Everything of a floor and the floors below it that is visible in a region. */
-	function draw(floor: number, region: Region): void {
-		if (floor < 0) return;
-		const emit = ({ part, id, rings, box }: Item) => {
-			if (apart(box, region.box)) return;
-			if (region.outline && isInside(rings[0], region.outline)) return void result.push({ part, id, rings });
-			for (const piece of region.pieces) {
-				if (apart(box, boxOf(piece))) continue;
-				for (const polygon of cut(rings, piece)) result.push({ part, id, rings: polygon });
+	const bright: Below[] = [];
+	const lines = new Map<string, Below>();
+	/** Adds the outlines, but not the edges where a shape is cut. */
+	function addLines({ part, id, rings, box }: Item, region: Region, isWhole: boolean, isBright: boolean): void {
+		const color = id === LIGHT ? LIGHT : 0;
+		const key = `${part} ${isBright} ${color}`;
+		if (!lines.has(key)) lines.set(key, { part, id: color, rings: [], isLine: true, ...(isBright && { isBright }) });
+		const to = lines.get(key)!.rings;
+		if (isWhole) return void to.push(...rings);
+		for (const piece of region.pieces) {
+			if (apart(box, boxOf(piece))) continue;
+			for (const ring of rings) {
+				for (let i = 1; i < ring.length; i++) {
+					const line = cutLine([ring[i - 1], ring[i]], piece);
+					if (line) to.push(line);
+				}
 			}
+		}
+	}
+	/** Everything of a floor and the floors below it that is visible in a region. `isNext` means that no other floor is in between. */
+	function draw(floor: number, region: Region, isNext: boolean): void {
+		if (floor < 0) return;
+		const all = items.get(floors[floor])!.filter((i) => !apart(i.box, region.box));
+		const stairs = all.filter((i) => i.between);
+		const emit = (item: Item) => {
+			const { part, id, rings, between } = item;
+			const isBright = isNext && between;
+			const isWhole = region.outline !== undefined && isInside(rings[0], region.outline);
+			if (part !== 'stair') {
+				const to = isBright ? bright : result;
+				const more = isBright ? { isBright } : {};
+				if (isWhole) to.push({ part, id, rings, ...more });
+				else for (const piece of region.pieces) {
+					if (apart(item.box, boxOf(piece))) continue;
+					for (const polygon of cut(rings, piece)) to.push({ part, id, rings: polygon, ...more });
+				}
+			}
+			if (part !== 'stair' && part !== 'obstacle' && part !== 'column' && part !== 'closed') return;
+			// Lines are on top of everything, but furniture can stand below an escalator.
+			if (!between && part !== 'closed' && stairs.some((s) => s.part === 'room' && rings[0].some((p) => inside(p, s.rings[0])))) return;
+			addLines(item, region, isWhole, isBright);
 		};
-		const all = items.get(floors[floor])!;
 		// One looks past the few rooms of a mezzanine, like level Z. Other floors have rooms or openings everywhere.
 		const isMezzanine = floor > 0 && share([...all.filter((i) => i.part === 'room'), ...openings.get(floors[floor])!], region) < 0.5;
-		if (isMezzanine) draw(floor - 1, region);
+		if (isMezzanine) draw(floor - 1, region, isNext);
 		for (const item of all) if ((item.part === 'room' && !item.between) || (item.part === 'hall' && !isMezzanine)) emit(item);
 		for (const opening of openings.get(floors[floor])!) {
 			if (apart(opening.box, region.box)) continue;
 			const pieces = triangles(opening.rings[0]).flatMap((t) => region.pieces.map((p) => clip([...p, p[0]], t).slice(0, -1))).filter((p) => p.length > 2 && area(p) > MIN_PIECE);
-			if (pieces.length) look(floor, { pieces, box: boxOf(pieces.flat()) });
+			if (pieces.length) look(floor, { pieces, box: boxOf(pieces.flat()) }, false);
 		}
 		const rest = all.filter((i) => i.part !== 'hall' && (i.part !== 'room' || i.between));
 		const order = [rest.filter((i) => !i.between && i.part !== 'closed'), rest.filter((i) => i.between), rest.filter((i) => !i.between && i.part === 'closed')];
 		for (const item of order.flat()) emit(item);
 	}
 	/** Looks through an opening of a floor. */
-	function look(floor: number, region: Region): void {
+	function look(floor: number, region: Region, isNext: boolean): void {
 		const whole = region.outline ? [region.outline] : region.pieces.map((p) => [...p, p[0]]);
 		for (const ring of whole) result.push({ part: 'ground', id: 0, rings: [ring] });
-		draw(floor - 1, region);
+		draw(floor - 1, region, isNext);
 	}
 	for (const { rings, box } of openings.get(level)!) {
-		look(top, { pieces: triangles(rings[0]).filter((p) => area(p) > MIN_PIECE), outline: rings[0], box });
+		look(top, { pieces: triangles(rings[0]).filter((p) => area(p) > MIN_PIECE), outline: rings[0], box }, true);
 		result.push({ part: 'shade', id: 0, rings: [rings[0]] });
 	}
-	return result;
+	return [...result, ...bright, ...lines.values()].filter((b) => b.rings.length);
 }

@@ -17,7 +17,6 @@ export interface Scheme {
 		areaLine: string;
 		obstacle: string;
 		obstacleLine: string;
-		column: string;
 		hole: string;
 		stairs: string;
 		text: string;
@@ -51,6 +50,12 @@ const HUES: Record<Category, number> = {
 };
 /** Places that matter less to visitors, or that cover a lot of the map, get less colour. */
 const STRENGTH: Partial<Record<Category, number>> = { assembly: 0.4, team: 0.15, transit: 0.3 };
+
+/** `share` of the second colour in the first one. */
+export function mix(a: string, b: string, share: number): string {
+	const channel = (color: string, i: number) => parseInt(color.slice(i, i + 2), 16);
+	return `#${[1, 3, 5].map((i) => Math.round(channel(a, i) * (1 - share) + channel(b, i) * share).toString(16).padStart(2, '0')).join('')}`;
+}
 
 function hsl(h: number, s: number, l: number): string {
 	const a = (s * Math.min(l, 100 - l)) / 100;
@@ -141,7 +146,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', '#f3f3f5', 0.55),
 			map: {
 				ground: '#f0f0f2', hall: '#fbfbfd', wall: '#50505f', room: '#ffffff', roomLine: '#c4c4cf',
-				area: '#f4f4f8', areaLine: '#c9c9d4', obstacle: '#dadae2', obstacleLine: '#bcbcc8', column: '#8a8a99',
+				area: '#f4f4f8', areaLine: '#c9c9d4', obstacle: '#dadae2', obstacleLine: '#bcbcc8',
 				hole: '#e4e4ea', stairs: '#a3a3b0', text: '#22222c', halo: '#ffffff', icon: '#5c5c6b', iconInk: '#ffffff',
 				selected: '#5b21d6', categories: colorful([85, 88], [60, 38]),
 			},
@@ -151,7 +156,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', '#131318', 0.55),
 			map: {
 				ground: '#131318', hall: '#1f1f27', wall: '#9a9aae', room: '#262630', roomLine: '#454554',
-				area: '#2e2e3a', areaLine: '#4a4a5a', obstacle: '#41414f', obstacleLine: '#565667', column: '#77778a',
+				area: '#2e2e3a', areaLine: '#4a4a5a', obstacle: '#41414f', obstacleLine: '#565667',
 				hole: '#17171d', stairs: '#6a6a7c', text: '#f0f0f5', halo: '#17171d', icon: '#b4b4c4', iconInk: '#15151b',
 				selected: '#b79cff', categories: colorful([42, 25], [70, 70]),
 			},
@@ -166,7 +171,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', '#dcdcdc', 1),
 			map: {
 				ground: '#dcdcdc', hall: '#aaaaaa', wall: '#666666', room: '#efefef', roomLine: '#666666',
-				area: '#efefef', areaLine: 'transparent', obstacle: '#b7b7b7', obstacleLine: '#a4a4a4', column: '#828282',
+				area: '#efefef', areaLine: 'transparent', obstacle: '#b7b7b7', obstacleLine: '#8c8c8c',
 				hole: '#bebebe', stairs: '#8c8c8c', text: '#031202', halo: '#ffffff', icon: '#584744', iconInk: '#ffffff',
 				selected: '#3b5831', solid: true, c3nav: true,
 				categories: perCategory((c) => ({ fill: C3NAV[c], icon: shade(C3NAV[c], 45, 32) })),
@@ -177,7 +182,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', '#0f120e', 1),
 			map: {
 				ground: '#0f120e', hall: '#363b34', wall: '#8b9487', room: '#1c201b', roomLine: '#8b9487',
-				area: '#1c201b', areaLine: 'transparent', obstacle: '#454b42', obstacleLine: '#636b5f', column: '#7a8276',
+				area: '#1c201b', areaLine: 'transparent', obstacle: '#454b42', obstacleLine: '#636b5f',
 				hole: '#0f120e', stairs: '#6c7468', text: '#f1f7ec', halo: '#0f120e', icon: '#b6c4ae', iconInk: '#0f120e',
 				selected: '#75b54b', solid: true,
 				categories: perCategory((c) => (c === 'assembly' ? { fill: '#282d26', icon: '#a9b8a2' } : { fill: shade(C3NAV[c], 38, 26), icon: shade(C3NAV[c], 60, 74) })),
@@ -191,7 +196,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', '#ffffff', 0.7),
 			map: {
 				ground: '#ffffff', hall: '#ffffff', wall: '#000000', room: '#ffffff', roomLine: '#4a4a4a',
-				area: '#ffffff', areaLine: '#4a4a4a', obstacle: '#c8c8c8', obstacleLine: '#5e5e5e', column: '#000000',
+				area: '#ffffff', areaLine: '#4a4a4a', obstacle: '#c8c8c8', obstacleLine: '#5e5e5e',
 				hole: '#d6d6d6', stairs: '#3c3c3c', text: '#000000', halo: '#ffffff', icon: '#000000', iconInk: '#ffffff',
 				selected: '#b3005e', categories: colorful([100, 82], [100, 22]),
 			},
@@ -201,7 +206,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', '#000000', 0.7),
 			map: {
 				ground: '#000000', hall: '#000000', wall: '#ffffff', room: '#000000', roomLine: '#b4b4b4',
-				area: '#000000', areaLine: '#b4b4b4', obstacle: '#4a4a4a', obstacleLine: '#a0a0a0', column: '#ffffff',
+				area: '#000000', areaLine: '#b4b4b4', obstacle: '#4a4a4a', obstacleLine: '#a0a0a0',
 				hole: '#303030', stairs: '#c8c8c8', text: '#ffffff', halo: '#000000', icon: '#ffffff', iconInk: '#000000',
 				selected: '#ffe600', categories: colorful([90, 20], [100, 78]),
 			},
@@ -214,7 +219,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', '#faf7ff', 0.6),
 			map: {
 				ground: '#f8f5ff', hall: '#fdfcff', wall: '#e0007f', room: '#ffffff', roomLine: '#a8d8e6',
-				area: '#f3f9fd', areaLine: '#9fd2e2', obstacle: '#cfe6f0', obstacleLine: '#a6cbdb', column: '#5a9db5',
+				area: '#f3f9fd', areaLine: '#9fd2e2', obstacle: '#cfe6f0', obstacleLine: '#a6cbdb',
 				hole: '#ece6f8', stairs: '#5fb0c8', text: '#1c0a33', halo: '#ffffff', icon: '#3a0ca3', iconInk: '#ffffff',
 				selected: '#007c9e', categories: colorful([100, 84], [100, 28]),
 			},
@@ -224,7 +229,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', '#07040d', 0.75),
 			map: {
 				ground: '#07040d', hall: '#0d0818', wall: '#ff2fa8', room: '#120c20', roomLine: '#1d5a70',
-				area: '#171029', areaLine: '#24506a', obstacle: '#26304a', obstacleLine: '#355070', column: '#4d8aa6',
+				area: '#171029', areaLine: '#24506a', obstacle: '#26304a', obstacleLine: '#355070',
 				hole: '#07040d', stairs: '#3f8aa5', text: '#fdf4ff', halo: '#07040d', icon: '#7fe9ff', iconInk: '#07040d',
 				selected: '#00e5ff', categories: colorful([85, 20], [100, 68]),
 			},
@@ -238,7 +243,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', '#eef6ea', 0.65),
 			map: {
 				ground: '#ebf4e7', hall: '#f7fbf4', wall: '#0a5c1f', room: '#fbfef9', roomLine: '#a9ccac',
-				area: '#eff7ec', areaLine: '#a9ccac', obstacle: '#cfe3cd', obstacleLine: '#a5c6a6', column: '#4f8a5a',
+				area: '#eff7ec', areaLine: '#a9ccac', obstacle: '#cfe3cd', obstacleLine: '#a5c6a6',
 				hole: '#dcebd8', stairs: '#79aa80', text: '#04260c', halo: '#fbfef9', icon: '#0a5c1f', iconInk: '#ffffff',
 				selected: '#04260c', categories: monochrome(132, 50, [92, 72], [36, 18]),
 			},
@@ -248,7 +253,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', '#000500', 0.75),
 			map: {
 				ground: '#000500', hall: '#010a03', wall: '#00ff41', room: '#021006', roomLine: '#0b5a20',
-				area: '#04170a', areaLine: '#0d4f1f', obstacle: '#0c3216', obstacleLine: '#146028', column: '#1f8a3c',
+				area: '#04170a', areaLine: '#0d4f1f', obstacle: '#0c3216', obstacleLine: '#146028',
 				hole: '#000500', stairs: '#178a37', text: '#d2ffdc', halo: '#000500', icon: '#00d936', iconInk: '#000500',
 				selected: '#eaffee', categories: monochrome(133, 90, [8, 26], [42, 74]),
 			},
@@ -261,7 +266,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', WHITE, 0.75),
 			map: {
 				ground: WHITE, hall: WHITE, wall: BLACK, room: WHITE, roomLine: BLACK, area: WHITE, areaLine: BLACK,
-				obstacle: WHITE, obstacleLine: BLACK, column: BLACK, hole: WHITE, stairs: BLACK, text: BLACK, halo: WHITE,
+				obstacle: WHITE, obstacleLine: BLACK, hole: WHITE, stairs: BLACK, text: BLACK, halo: WHITE,
 				icon: BLACK, iconInk: WHITE, selected: BLACK,
 				categories: perCategory(() => ({ fill: WHITE, icon: BLACK })), patterns: dithered(() => BLACK),
 			},
@@ -271,7 +276,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', BLACK, 0.75),
 			map: {
 				ground: BLACK, hall: BLACK, wall: WHITE, room: BLACK, roomLine: WHITE, area: BLACK, areaLine: WHITE,
-				obstacle: BLACK, obstacleLine: WHITE, column: WHITE, hole: BLACK, stairs: WHITE, text: WHITE, halo: BLACK,
+				obstacle: BLACK, obstacleLine: WHITE, hole: BLACK, stairs: WHITE, text: WHITE, halo: BLACK,
 				icon: WHITE, iconInk: BLACK, selected: WHITE,
 				categories: perCategory(() => ({ fill: BLACK, icon: WHITE })), patterns: dithered(() => WHITE),
 			},
@@ -284,7 +289,7 @@ export const themes: Theme[] = [
 			basemap: faded('light', WHITE, 0.75),
 			map: {
 				ground: WHITE, hall: WHITE, wall: BLACK, room: WHITE, roomLine: BLACK, area: WHITE, areaLine: BLACK,
-				obstacle: WHITE, obstacleLine: BLACK, column: BLACK, hole: CYAN, stairs: BLACK, text: BLACK, halo: WHITE,
+				obstacle: WHITE, obstacleLine: BLACK, hole: CYAN, stairs: BLACK, text: BLACK, halo: WHITE,
 				icon: WHITE, iconInk: BLACK, selected: MAGENTA,
 				categories: perCategory((c) => ({ fill: WHITE, icon: cgaInk(c) })), patterns: dithered(cgaInk),
 			},
@@ -294,7 +299,7 @@ export const themes: Theme[] = [
 			basemap: faded('dark', BLACK, 0.75),
 			map: {
 				ground: BLACK, hall: BLACK, wall: CYAN, room: BLACK, roomLine: CYAN, area: BLACK, areaLine: CYAN,
-				obstacle: BLACK, obstacleLine: WHITE, column: WHITE, hole: BLACK, stairs: WHITE, text: WHITE, halo: BLACK,
+				obstacle: BLACK, obstacleLine: WHITE, hole: BLACK, stairs: WHITE, text: WHITE, halo: BLACK,
 				icon: WHITE, iconInk: BLACK, selected: MAGENTA,
 				categories: perCategory((c) => ({ fill: BLACK, icon: cgaInk(c) })), patterns: dithered(cgaInk),
 			},

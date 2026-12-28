@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
-import { encodePath, type Category, type Location, type Paths, type Point, type Shape, type Status, type Tier, type Venue } from '../src/format.ts';
+import { encodePath, LIGHT, type Category, type Location, type Paths, type Point, type Shape, type Status, type Tier, type Venue } from '../src/format.ts';
 import { inside, nearestOn } from '../src/geometry.ts';
 import { checkEdits } from './edits.ts';
 import type { Network } from './network.ts';
@@ -353,7 +353,7 @@ const venue: Venue = {
 	obstacles: shapes([
 		...read('obstacles'),
 		...read('lineobstacles').map((o: any) => ({ ...o, geometry: o.buffered_geometry })),
-	]),
+	], (o) => (o.color === '#cccccc' ? LIGHT : 0)),
 	stairs: shapes(read('stairs')),
 	paths: paths(),
 	talks: talks(),
