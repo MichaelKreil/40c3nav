@@ -66,7 +66,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 
 - **Halls are open spaces.** `src/floor.ts` puts a grid with half-metre cells on the floor and looks for the shortest way
   between the tables, with a preference for the aisles. `src/plan.ts` collects what is in the way.
-- **Doors, stairs and small rooms** come from a network of known paths. It is based on 100 requests to c3nav's public
+- **Doors, stairs and small rooms** come from a network of known paths. It is based on 160 requests to c3nav's public
   route search (`scripts/paths.ts`), whose answers `scripts/network.ts` joins.
 
 The line is dotted where the exact way to a place is not known. Travel times assume 1 m/s, like c3nav.

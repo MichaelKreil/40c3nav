@@ -1,7 +1,7 @@
 /**
  * Collects the main paths of the venue from c3nav's public route search into scripts/paths.json, with 100 requests,
  * one at a time. Run it by hand if the paths have changed, not regularly: the file is part of the repository.
- * With --reuse, it only converts the answers of the last collection again.
+ * With --reuse, it only converts the answers in data/routes.json again, for example after adding some.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { joinRoutes, type RouteAnswer } from './network.ts';
@@ -12,7 +12,8 @@ const HEADERS = { 'X-API-Key': 'anonymous', 'Content-Type': 'application/json' }
 const TARGETED = 80;
 /** Requests between random places. They find connections that the others miss. */
 const RANDOM = 20;
-const PAUSE = 250;
+/** Milliseconds between two requests, so that c3nav's server has time for its visitors. */
+const PAUSE = 1000;
 
 interface Place {
 	id: number;
