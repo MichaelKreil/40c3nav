@@ -298,6 +298,24 @@ const rooms = spaces
 	// Large rooms first, so that they do not cover the small ones.
 	.sort((a, b) => Number(b.outside) - Number(a.outside) || size(b) - size(a));
 
+/** Square metres. Elevators, escalators and stairs are smaller. */
+const SMALL = 100;
+/**
+ * Elevators, escalators and stairs stand on a "column" of the room around them. c3nav draws them on top of it, so that one
+ * never sees it.
+ */
+function isHidden(column: any): boolean {
+	const own = spaces.find((s) => s.id === column.space);
+	const floorOf = (level: number) => levels.find((l) => l.id === level)?.on_top_of ?? level;
+	const ring: Point[] = column.geometry.coordinates[0];
+	const middle = [0, 1].map((k) => ring.slice(1).reduce((sum, p) => sum + p[k], 0) / (ring.length - 1)) as Point;
+	return rooms.some((r) => {
+		if (r.id === own.id || floorOf(r.level) !== floorOf(own.level) || size({ geometry: footprints[r.id] ?? r.geometry }) > SMALL) return false;
+		const parts: Point[][][] = r.geometry.type === 'Polygon' ? [r.geometry.coordinates] : r.geometry.coordinates;
+		return parts.some(([outline]) => inside(middle, outline));
+	});
+}
+
 const [[x0, y0], [x1, y1]] = settings.initial_bounds;
 const own = (item: any) => item.id;
 
@@ -326,10 +344,11 @@ const venue: Venue = {
 	doors: shapes(traced.door),
 	rooms: shapes(rooms, own),
 	areas: shapes(areas.map((a) => insideRoom(a)).sort((a, b) => size(b) - size(a)), own),
-	ramps: shapes(read('ramps')),
+	// Escalators have a colour of their own, also where they are steep.
+	ramps: shapes(read('ramps').filter((r: any) => !colorOf(spaces.find((s) => s.id === r.space)))),
 	// With a margin and few corners, because walls and other rooms cover their edges, and the page starts faster.
 	holes: shapes(read('holes').map((h: any) => insideRoom(h, 8, 6)), (h) => h.space),
-	columns: shapes(read('columns')),
+	columns: shapes(read('columns').filter((c: any) => !isHidden(c))),
 	obstacles: shapes([
 		...read('obstacles'),
 		...read('lineobstacles').map((o: any) => ({ ...o, geometry: o.buffered_geometry })),

@@ -67,3 +67,15 @@ test('a mezzanine with a few rooms does not hide the floor below it', () => {
 	const parts = belowShapes(venue, 3).map((b) => `${b.part} ${sum([b.rings[0]])}`);
 	assert.deepEqual(parts, ['ground 100', 'hall 50', 'hall 50', 'room 50', 'room 50', 'obstacle 1', 'room 9', 'shade 100']);
 });
+
+test('escalators lie on top of everything on the floor below them', () => {
+	const shape = (level: number, ring: Point[], id = 0): Shape => [level, [encodePath(ring, true)], id];
+	const venue = {
+		levels: [{ id: 1, label: '0' }, { id: 9, label: '0-1', parent: 1 }, { id: 2, label: '1' }],
+		halls: [], areas: [shape(1, box(0.5, 0.5, 8, 8), 5)], columns: [shape(1, box(2, 2, 1, 1))],
+		rooms: [shape(1, box(0, 0, 20, 20), 10), shape(9, box(1, 1, 5, 2), 90), shape(2, box(0, 0, 20, 20), 20)],
+		ramps: [], obstacles: [shape(9, box(1, 1, 5, 0.5)), shape(1, box(2, 2, 2, 1))], holes: [shape(2, box(0, 0, 10, 10))],
+	} as unknown as Venue;
+	const order = belowShapes(venue, 2).map((b) => `${b.part} ${sum([b.rings[0]])}`);
+	assert.deepEqual(order.slice(-6), ['area 64', 'obstacle 2', 'column 1', 'room 10', 'obstacle 2.5', 'shade 100']);
+});

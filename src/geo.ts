@@ -72,6 +72,7 @@ export function shapeFeatures(venue: Venue): Feature[] {
 			if (location?.category) properties.category = location.category;
 			if (location?.color) properties.color = location.color;
 			if (location?.outside) properties.outside = true;
+			if (levels.get(level) !== level) properties.between = true;
 			if ((kind === 'hall' || kind === 'room') && exact.has(levels.get(level)!)) properties.exact = true;
 			if (kind === 'room' && isNextToOpening(level, decodePath(paths[0], true), id)) properties.above = true;
 			return { type: 'Feature', geometry, properties };

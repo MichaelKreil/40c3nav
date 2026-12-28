@@ -115,6 +115,12 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	for (const { space, geometry } of holes) {
 		if (rooms.some((r) => r.id === space)) for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) paint(openings, toPixels(polygon[0]));
 	}
+	// Elevators can stand in an opening. The rectangles of such small rooms are exact, but do not include the walls.
+	const small = mask();
+	for (const { ring } of rooms) if (areaOf(ring) < 15) paint(small, toPixels(ring));
+	grow(small, 6).data.forEach((v, i) => {
+		if (v) openings.data[i] = 0;
+	});
 	// The data has openings that reach across other rooms. Nothing on the floor below is as bright as a room.
 	const bright = mask();
 	grey.forEach((v, i) => {

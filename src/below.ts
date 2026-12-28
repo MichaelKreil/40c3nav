@@ -167,13 +167,14 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 	const top = floors.indexOf(level);
 	// The lowest floor has no openings. Skipping the rest makes the start faster.
 	if (!venue.holes.some(([l]) => floorOf.get(l) === level)) return [];
-	interface Item { part: BelowPart; id: number; rings: Point[][]; box: Region['box'] }
+	/** `between` stands for escalators and stairs between two floors, which lie on top of the lower one. */
+	interface Item { part: BelowPart; id: number; rings: Point[][]; box: Region['box']; between: boolean }
 	const empty = () => new Map<number, Item[]>(floors.map((f) => [f, []]));
 	const [items, openings] = [empty(), empty()];
 	const add = (to: typeof items, part: BelowPart, shapes: Shape[]) => {
 		for (const [level, paths, id] of shapes) {
 			const rings = decoded(paths);
-			to.get(floorOf.get(level)!)?.push({ part, id, rings, box: boxOf(rings[0]) });
+			to.get(floorOf.get(level)!)?.push({ part, id, rings, box: boxOf(rings[0]), between: floorOf.get(level) !== level });
 		}
 	};
 	const exact = exactLevels(venue);
@@ -207,13 +208,15 @@ export function belowShapes(venue: Venue, level: number): Below[] {
 		// One looks past the few rooms of a mezzanine, like level Z. Other floors have rooms or openings everywhere.
 		const isMezzanine = floor > 0 && share([...all.filter((i) => i.part === 'room'), ...openings.get(floors[floor])!], region) < 0.5;
 		if (isMezzanine) draw(floor - 1, region);
-		for (const item of all) if (item.part === 'room' || (item.part === 'hall' && !isMezzanine)) emit(item);
+		for (const item of all) if ((item.part === 'room' && !item.between) || (item.part === 'hall' && !isMezzanine)) emit(item);
 		for (const opening of openings.get(floors[floor])!) {
 			if (apart(opening.box, region.box)) continue;
 			const pieces = triangles(opening.rings[0]).flatMap((t) => region.pieces.map((p) => clip([...p, p[0]], t).slice(0, -1))).filter((p) => p.length > 2 && area(p) > MIN_PIECE);
 			if (pieces.length) look(floor, { pieces, box: boxOf(pieces.flat()) });
 		}
-		for (const item of all) if (item.part !== 'hall' && item.part !== 'room') emit(item);
+		const rest = all.filter((i) => i.part !== 'hall' && (i.part !== 'room' || i.between));
+		const order = [rest.filter((i) => !i.between && i.part !== 'closed'), rest.filter((i) => i.between), rest.filter((i) => !i.between && i.part === 'closed')];
+		for (const item of order.flat()) emit(item);
 	}
 	/** Looks through an opening of a floor. */
 	function look(floor: number, region: Region): void {

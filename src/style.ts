@@ -1,5 +1,5 @@
 import { inlineSources, osm } from '@versatiles/style';
-import type { ExpressionSpecification, LayerSpecification, SourceSpecification, StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FillLayerSpecification, LayerSpecification, SourceSpecification, StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
 import { CATEGORIES, type Tier } from './format.ts';
 import type { Scheme } from './themes.ts';
 
@@ -80,6 +80,15 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 		['match', ['get', 'part'], ...Object.entries(cases).flat(), otherwise] as unknown as ExpressionSpecification;
 	const belowOpacity = (obstacles: number) => part({ shade, obstacle: obstacles, column: obstacles }, 1);
 
+	/** Escalators and stairs between two floors. They lie on top of everything on the floor below them. */
+	const between = (name: string): ExpressionSpecification => ['all', kind(name), ['has', 'between']];
+	const onFloor = (name: string): ExpressionSpecification => ['all', kind(name), ['!', ['has', 'between']]];
+	const stairsPaint = { 'line-color': c.stairs, 'line-width': 1 };
+	const obstaclesPaint: FillLayerSpecification['paint'] = {
+		'fill-color': c.obstacle, 'fill-outline-color': c.obstacleLine,
+		'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, 1],
+	};
+
 	/** Rooms that nobody can enter. */
 	const closed = c.solid ? c.hall : c.obstacle;
 
@@ -142,21 +151,20 @@ function venueLayers({ map: c, ui }: Scheme): LayerSpecification[] {
 			id: 'areas-line', type: 'line', source: 'shapes', filter: kind('area'), minzoom: 16.5,
 			paint: { 'line-color': c.areaLine, 'line-width': 1 },
 		},
-		{
-			id: 'stairs', type: 'line', source: 'shapes', filter: kind('stair'), minzoom: 16.5,
-			paint: { 'line-color': c.stairs, 'line-width': 1 },
-		},
-		{
-			id: 'obstacles', type: 'fill', source: 'shapes', filter: kind('obstacle'), minzoom: 16,
-			paint: {
-				'fill-color': c.obstacle, 'fill-outline-color': c.obstacleLine,
-				'fill-opacity': ['interpolate', ['linear'], ['zoom'], 16, 0, 17, 1],
-			},
-		},
+		{ id: 'stairs', type: 'line', source: 'shapes', filter: onFloor('stair'), minzoom: 16.5, paint: stairsPaint },
+		{ id: 'obstacles', type: 'fill', source: 'shapes', filter: onFloor('obstacle'), minzoom: 16, paint: obstaclesPaint },
 		{
 			id: 'columns', type: 'fill', source: 'shapes', filter: kind('column'), minzoom: 16,
 			paint: { 'fill-color': c.column },
 		},
+		{ id: 'between-rooms', type: 'fill', source: 'shapes', filter: between('room'), paint: { 'fill-color': byCategory(c.room, c.room) } },
+		{
+			id: 'between-rooms-pattern', type: 'fill', source: 'shapes', filter: ['all', between('room'), ['has', 'category']],
+			paint: { 'fill-pattern': ['concat', 'pattern/', ['get', 'category']] },
+		},
+		{ id: 'between-ramps', type: 'fill', source: 'shapes', filter: between('ramp'), paint: { 'fill-color': c.area } },
+		{ id: 'between-stairs', type: 'line', source: 'shapes', filter: between('stair'), minzoom: 16.5, paint: stairsPaint },
+		{ id: 'between-obstacles', type: 'fill', source: 'shapes', filter: between('obstacle'), minzoom: 16, paint: obstaclesPaint },
 		{ id: 'doors', type: 'fill', source: 'shapes', filter: kind('door'), paint: { 'fill-color': c.c3nav ? '#ffffff' : c.room } },
 		{ id: 'solid', type: 'fill', source: 'shapes', filter: kind('solid'), paint: { 'fill-color': closed } },
 		{
