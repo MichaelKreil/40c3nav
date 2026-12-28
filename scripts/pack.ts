@@ -292,8 +292,9 @@ function talks(): Venue['talks'] {
 }
 
 const rooms = spaces
-	// Without a known floor or a place on the map, only the rectangle is left. It would cover parts of other rooms.
-	.filter((s) => s.geometry || floors.has(s.id) || details.get(s.id)?.point)
+	// Without a known floor or a place on the map, only the rectangle is left. It would cover parts of other rooms, except
+	// for the stairs and escalators between two floors, which are rectangles.
+	.filter((s) => s.geometry || floors.has(s.id) || details.get(s.id)?.point || levels.find((l) => l.id === s.level)?.on_top_of)
 	.map((s) => ({ ...s, geometry: s.geometry ?? floors.get(s.id) ?? footprints[s.id] }))
 	// Large rooms first, so that they do not cover the small ones.
 	.sort((a, b) => Number(b.outside) - Number(a.outside) || size(b) - size(a));
