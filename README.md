@@ -56,6 +56,8 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 - **Format:** described in `src/format.ts`. Raise its number after an incompatible change.
 - **Themes:** `src/themes.ts`. Every theme has a light and a dark scheme. A new entry in the list appears in the menu.
   The tests check that its labels are readable.
+- **Places over an opening:** c3nav lists a few places on a floor that only has an opening there. `scripts/openings.ts`
+  moves them to the floor below, and `npm run pack` lists them.
 - **Place categories and label tiers:** `scripts/pack.ts` assigns every place to a category, which sets its colour,
   and to a tier, which sets how early its label appears. The zoom levels of the tiers are in the `LABELS` table in
   `src/style.ts`.

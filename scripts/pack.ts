@@ -7,6 +7,7 @@ import { inside } from '../src/geometry.ts';
 import { readBuildings, type Building } from './buildings.ts';
 import { checkEdits } from './edits.ts';
 import type { Network } from './network.ts';
+import { roomBelow } from './openings.ts';
 import { exactInverse, fitProjection } from './projection.ts';
 import { placeFinder } from './rooms.ts';
 import type { Session } from './schedule.ts';
@@ -321,11 +322,26 @@ function isHidden(column: any): boolean {
 const [[x0, y0], [x1, y1]] = settings.initial_bounds;
 const own = (item: any) => item.id;
 
+const polygonsOfShape = (geometry: any): Point[][][] => (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates);
+const openings = read('holes').map((h: any) => ({ room: h.space, polygons: polygonsOfShape(h.geometry) }));
+const outlines = rooms.map((r) => ({ id: r.id, level: r.level, polygons: polygonsOfShape(r.geometry) }));
+const mainLevels: number[] = levels.filter((l) => !l.on_top_of).sort((a, b) => a.base_altitude - b.base_altitude).map((l) => l.id);
+/** A point of interest. Some are over an opening in c3nav, where nobody can stand, so they move to the floor below. */
+function pointOfInterest(poi: any): Location {
+	const room = outlines.find((r) => r.id === poi.space);
+	const below = room && roomBelow(poi.geometry.coordinates, room, openings, outlines, mainLevels);
+	if (!below) return location(poi, 'poi');
+	const nameOf = ({ id, level }: { id: number; level: number }) => `${spaces.find((s) => s.id === id).title}, ${levels.find((l) => l.id === level).title}`;
+	const moved = location({ ...poi, space: below.id }, 'poi');
+	console.log(`${moved.en} is over an opening in ${nameOf(room)}, moved to ${nameOf(below)}.`);
+	return { ...moved, subtitle: moved.subtitle?.replace(nameOf(room), nameOf(below)) };
+}
+
 const locations: Location[] = [
 	...levels.filter((l) => !l.on_top_of).map((l) => location({ ...l, level: l.id }, 'level')),
 	...spaces.map((s) => location(s, 'space')),
 	...areas.map((a) => location(a, 'area')),
-	...pois.map((p) => location(p, 'poi')),
+	...pois.map(pointOfInterest),
 ];
 
 const venue: Venue = {
