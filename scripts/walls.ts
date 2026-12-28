@@ -133,6 +133,10 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 	const others = mask();
 	for (const ring of ringsOn(level, [...(venue.neighbours ?? []), ...(venue.closed ?? [])])) paint(others, toPixels(ring));
 	const otherBuildings = grow(others, SCALE);
+	// The outlines of the halls are not exact, so some outer walls are farther out.
+	grow(allowed, 2 * SCALE).data.forEach((v, i) => {
+		if (v && !otherBuildings.data[i]) around.data[i] = 1;
+	});
 
 	// Closed parts are #aaaaaa with an outline of #666666. Tables have the same shape in other greys, with an outline of
 	// #8c8c8c. So the search starts from pixels that only closed parts have.
@@ -231,6 +235,8 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 			const at = (y1 + Math.floor(i / w)) * width + x1 + (i % w);
 			if (!grey[at] || doors.data[at] || (solid.data[at] && !freePillars.data[at]) || isGround(at)) free.data[i] = 0;
 		}
+		// There are hairlines between doors and walls. Through them, the floor would get into the shadow outside.
+		free.data = grow(free, -2).data;
 		const [[px, py]] = toPixels([[point[1], point[2]]]);
 		const [sx, sy] = [Math.floor(px) - x1, Math.floor(py) - y1];
 		let start = -1;
@@ -258,7 +264,7 @@ for (const { id: level, label } of venue.levels.filter((l) => !l.parent)) {
 			}
 		}
 		// A bit below the walls, so that there are no gaps.
-		const [largest] = polygonsOf(grow(floor, 2), 1.2, 0.5 * SCALE ** 2).sort((p, q) => areaOf(q[0]) - areaOf(p[0]));
+		const [largest] = polygonsOf(grow(floor, 4), 1.2, 0.5 * SCALE ** 2).sort((p, q) => areaOf(q[0]) - areaOf(p[0]));
 		return largest?.map((r) => r.map(([x, y]): Point => [x + x1, y + y1]));
 	}
 
