@@ -1,0 +1,18 @@
+[
+	{"path":"1044-1049","kind":"furniture","size":2.95,"note":"food stall"},
+	{"path":"1079-1085","kind":"furniture","size":0.6,"note":"food truck"},
+	{"path":"1085-1086","kind":"furniture","size":0.25,"note":"food truck"},
+	{"path":"1085-1090","kind":"furniture","size":2.25,"note":"food truck"},
+	{"path":"1085-2191","kind":"furniture","size":2.5,"note":"food truck"},
+	{"path":"1291-1300","kind":"furniture","size":0.25,"note":"cuts a corner"},
+	{"path":"1616-1626","kind":"furniture","size":4.4,"note":"food stall"},
+	{"path":"1669-1692","kind":"column","size":2.5,"note":"open door"},
+	{"path":"1681-1685","kind":"column","size":2.45,"note":"open door"},
+	{"path":"1874-1877","kind":"furniture","size":6.75,"note":"food stall"},
+	{"path":"1876-1884","kind":"wall","size":1.25,"note":"toilet container"},
+	{"path":"1877-1888","kind":"furniture","size":1.05,"note":"barriers, c3nav leads across them"},
+	{"path":"1878-1889","kind":"furniture","size":1.05,"note":"barriers, c3nav leads across them"},
+	{"path":"1899-1900","kind":"furniture","size":0.5,"note":"barrier, c3nav leads across it"},
+	{"path":"2000-2002","kind":"column","size":1.65,"note":"installation"},
+	{"path":"2000-2002","kind":"furniture","size":0.6,"note":"installation"}
+]

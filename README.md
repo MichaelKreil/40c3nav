@@ -45,6 +45,7 @@ Offline use needs the production version: `npm run build && npx vite preview`.
 | Own shapes | `scripts/edits.geojson` | Closed rooms, walls and doors that we drew ourselves, see [below](#comparing-with-c3nav) |
 | Pack | `scripts/pack.ts` | `public/venue.json`: coordinates as centimetre differences; `public/status.json`: its version and the time of the last check |
 | Paths | `scripts/paths.ts` | `scripts/paths.json`: main paths for the directions, renewed by hand with `npm run paths` |
+| Path check | `scripts/check-paths.ts` | A list of paths that do not fit the map, without the known ones in `scripts/misfits.json` |
 | Icons | `scripts/icons.ts` | `src/icons.json`: only the symbols in use |
 | App icon | `scripts/app-icon.ts` | `public/icon-*.png`: from `public/icon.svg`, renewed by hand with `npm run app-icon` |
 | Link preview | `scripts/preview-image.ts` | `public/preview.png`: a picture of the map, renewed by hand with `npm run preview-image` |
@@ -111,7 +112,10 @@ the newest map and talks. In the settings of the repository, the source of GitHu
   an issue. New rooms are rectangles until then, and so are all rooms on level Z, which has no images.
 - **Routes can be outdated or wrong.** If c3nav closes or opens a path, this map only knows it after `npm run paths`. A
   way through a hall can also lead past something that is not on the map. Every route therefore has a link to the same
-  route in c3nav.
+  route in c3nav. The hourly update opens an issue if a room of a path is gone or has moved, or if there is something new
+  in the way: furniture, a column or a wall. It cannot see new walls before they are traced, paths that c3nav closes
+  without changing the map, and new shortcuts. `npm run check-paths` shows the same list, and with `-- --accept`, places
+  that do no harm are not reported again.
 - **Routes are not step-free.** They use stairs and escalators.
 - **Talks can be outdated.** A change in the schedule takes an hour or more to appear. The card of a place shows
   how old the schedule is, and links to the official one.

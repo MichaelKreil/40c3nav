@@ -13,6 +13,7 @@
     "app-icon": "node scripts/app-icon.ts",
     "compare": "vite --open /tools/compare/",
     "walls": "node scripts/walls.ts",
+    "check-paths": "node scripts/check-paths.ts",
     "preview-image": "node scripts/preview-image.ts",
     "data": "npm run fetch && npm run talks && npm run pack && npm run icons",
     "dev": "vite",

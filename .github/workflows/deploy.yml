@@ -11,7 +11,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
-  issues: write # only to say that the walls are outdated
+  issues: write # only to say that the walls or the paths are outdated
 
 concurrency:
   group: pages
@@ -72,27 +72,39 @@ jobs:
           path: data
           key: ${{ steps.map.outputs.key }}
 
-      # The walls are traced by hand from c3nav's images, so a new map can make them outdated. There is only one open issue
-      # at a time. If it is closed without new walls, the next one comes with the next change of the map.
+      # The walls are traced by hand from c3nav's images, so a new map can make them outdated.
       - name: Say if the walls are outdated
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          OWNER: ${{ github.repository_owner }}
         run: |
           map=$(jq -r .mapUpdate data/meta.json)
           walls=$(jq -r 'if .features == [] then "none" else .mapUpdate end' scripts/walls.geojson)
           if [ "$walls" = "$map" ] || [ "$walls" = none ]; then exit; fi
-          start="Trace the walls again"
-          issues=$(gh api "repos/$GH_REPO/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100")
-          known=$(jq --arg start "$start" --arg map "$map" '[.[] | select(.title | startswith($start)) | select(.state == "open" or (.title | endswith($map)))] | length' <<< "$issues")
-          if [ "$known" != 0 ]; then exit; fi
-          gh issue create --assignee "$OWNER" --title "$start for map $map" --body-file - <<END
+          bash .github/open-issue.sh "Trace the walls again" "$map" <<END
           c3nav has changed its map since the walls, doors and shapes of rooms were traced (map \`$walls\`, now \`$map\`). Rooms, places and talks on the page are up to date.
 
           1. \`npm run data\`, \`npm run walls\` and then \`npm run pack\`
-          2. Look at the result with \`npm run compare\`.
+          2. Look at the result with \`npm run compare\`, and at the paths that \`npm run check-paths\` lists, for example through new walls.
           3. Commit and push \`scripts/walls.geojson\`, and close this issue.
 
           If the walls have not changed, only the \`mapUpdate\` in the file does. This issue can also be closed without new walls. Then the next one comes with the next change of the map.
+          END
+
+      # The paths for the directions are collected by hand, too, but only a few changes of the map affect them.
+      - name: Say if paths do not fit the map
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          places=$(node scripts/check-paths.ts)
+          if [ -z "$places" ]; then exit; fi
+          bash .github/open-issue.sh "Check the paths" "$(jq -r .mapUpdate data/meta.json)" <<END
+          The directions use paths that no longer fit c3nav's map in these places:
+
+          $places
+
+          1. Look at every place on the map, and compare a route there with c3nav.
+          2. If they do no harm, run \`npm run data\` and \`npm run check-paths -- --accept\`. Then commit and push \`scripts/misfits.json\`.
+          3. If c3nav has other paths now, collect them again with \`npm run paths\` and \`npm run pack\`. This needs 100 requests to c3nav's route search. Then commit and push \`scripts/paths.json\`.
+
+          Close this issue afterwards. If nothing is done, the next one comes with the next change of the map.
           END
