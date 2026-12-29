@@ -54,8 +54,8 @@ export function createCache(folder = FOLDER, load: typeof fetch = fetch, now = D
 		const response = await ask(path, old?.exists ? old.etag : undefined).catch((error: Error) => error);
 		const isKnown = response instanceof Response && (response.ok || response.status === 304 || response.status === 404);
 		if (!isKnown) {
-			// An old image is better than none.
-			if (old) return answer(old);
+			// An old image is better than none, but it has to be checked again.
+			if (old) return { ...(await answer(old)), fresh: 0 };
 			throw response instanceof Response ? new Error(`HTTP ${response.status}`) : response;
 		}
 		const entry: Entry = response.status === 304

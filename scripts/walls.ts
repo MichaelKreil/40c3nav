@@ -10,6 +10,7 @@ import { inside } from '../src/geometry.ts';
 import { createCache } from '../tools/compare/cache.ts';
 import { sizeOf, tilesIn } from '../tools/compare/grid.ts';
 import { readBuildings } from './buildings.ts';
+import { createClock, createPace } from './pace.ts';
 import { areaOf, grow, paint, polygonsOf, seamsOf, type Mask, type Polygon } from './vectorize.ts';
 
 /** 6 centimetres per pixel. */
@@ -29,8 +30,15 @@ const spaces: { id: number; level: number; outside: boolean; geometry?: any }[] 
 const holes: { space: number; geometry: any }[] = await read('../data/holes.json');
 const footprints: Record<string, any> = await read('../data/footprints.json');
 const points = new Map<number, [level: number, x: number, y: number]>((await read('../data/locations.json')).map((l: any) => [l.id, l.point]));
-/** Every thread asks for one image at a time, so that c3nav's server does not get more requests than from the comparison. */
-const get = createCache(undefined, undefined, undefined, 1);
+/** Milliseconds between two requests of all threads together, so that c3nav's server has time for its visitors. */
+const PAUSE = 200;
+const clock: BigInt64Array = isMainThread ? createClock() : workerData.clock;
+const wait = createPace(clock, PAUSE);
+/** Every thread asks for one image at a time. */
+const get = createCache(undefined, async (...request) => {
+	await wait();
+	return fetch(...request);
+}, undefined, 1);
 /** Older images can show the map before its last change. */
 const since = Date.parse(venue.fetchedAt);
 /** Every floor has its own thread and its own browser, which decodes the images. */
@@ -147,7 +155,13 @@ async function trace({ id: level, label }: Venue['levels'][number]): Promise<voi
 		const [[x0, y0], [x1, y1]] = boxOf(ring);
 		return tilesIn([[x0 - margin, y0 - margin], [x1 + margin, y1 + margin]], ZOOM);
 	}).map((t) => [`${level}/${t.z}/${t.x}/${t.y}`, t]));
-	const answers = await Promise.all([...tiles].map(async ([key, tile]) => ({ tile, image: (await get(key, since)).image })));
+	// Level Z has no images at all, which some of them already show.
+	const some = [...tiles.keys()].filter((_, i) => i % Math.ceil(tiles.size / 20) === 0);
+	if ((await Promise.all(some.map((key) => get(key, since)))).every((a) => a.fresh && !a.image)) return;
+	const answers = await Promise.all([...tiles].map(async ([key, tile]) => ({ tile, ...(await get(key, since)) })));
+	// The cache returns an old image if c3nav cannot be reached, for example because the computer was asleep.
+	const unchecked = answers.filter((a) => !a.fresh).length;
+	if (unchecked) throw new Error(`Level ${label}: ${unchecked} images could be outdated, because c3nav did not answer. Start again soon, then only these are loaded.`);
 	const found = answers.filter((a) => a.image);
 	if (!found.length) return;
 
@@ -451,13 +465,13 @@ async function trace({ id: level, label }: Venue['levels'][number]): Promise<voi
 
 if (isMainThread) {
 	const floors = await Promise.all(venue.levels.filter((l) => !l.parent).map((level) => new Promise<unknown[]>((resolve, reject) => {
-		const worker = new Worker(new URL(import.meta.url), { workerData: level });
+		const worker = new Worker(new URL(import.meta.url), { workerData: { level, clock } });
 		worker.once('message', resolve).once('error', reject);
 	})));
 	const source = 'Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.';
 	await writeFile(new URL('walls.geojson', import.meta.url), `{"type":"FeatureCollection","source":${JSON.stringify(source)},"mapUpdate":${JSON.stringify(venue.mapUpdate)},"features":[\n${floors.flat().map((f) => JSON.stringify(f)).join(',\n')}\n]}\n`);
 } else {
-	await trace(workerData);
+	await trace(workerData.level);
 	await browser!.close();
 	parentPort!.postMessage(features);
 }

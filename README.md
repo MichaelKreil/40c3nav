@@ -81,7 +81,8 @@ the differences in colour, and a list of the largest ones. It shows mistakes in 
 page and the images are not published.
 
 c3nav's API gives guests only a rectangle for every room, and no walls or doors. `npm run walls` traces them from the same
-images: about 2,500 of them, with 6 cm per pixel. Buildings that are not used on a floor are traced, too. Where the images do
+images: about 2,500 of them, with 6 cm per pixel. It asks for five per second, so it takes about nine minutes, or one
+if it has asked within the last hour. Buildings that are not used on a floor are traced, too. Where the images do
 not show them, their outlines from OpenStreetMap stay. Everything from this source is in `scripts/walls.geojson` and nowhere
 else. Without its features, the map falls back to the rectangles. c3nav has not been asked about this, see
 [ROADMAP.md](ROADMAP.md).

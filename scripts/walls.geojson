@@ -1,4 +1,4 @@
-{"type":"FeatureCollection","source":"Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.","mapUpdate":"bhe_tqpvku","features":[
+{"type":"FeatureCollection","source":"Traced from the public map images of https://40c3.c3nav.de/, not from its API. See scripts/walls.ts.","mapUpdate":"bj3_tqrk2e","features":[
 {"type":"Feature","properties":{"kind":"seam","level":"0"},"geometry":{"type":"LineString","coordinates":[[9.9751889,53.5611291],[9.9751861,53.5611526]]}},
 {"type":"Feature","properties":{"kind":"seam","level":"0"},"geometry":{"type":"LineString","coordinates":[[9.9751861,53.5611527],[9.9751731,53.5614702]]}},
 {"type":"Feature","properties":{"kind":"seam","level":"0"},"geometry":{"type":"LineString","coordinates":[[9.9757394,53.5599819],[9.9757537,53.5599755]]}},

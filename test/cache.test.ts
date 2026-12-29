@@ -35,21 +35,26 @@ test('images are only loaded once an hour, and then only if they have changed', 
 	time += HOUR;
 	status = 0;
 	assert.equal(await image(), 'image 1', 'the old one, while the server cannot be reached');
+	assert.equal((await get('2/5/37/-25')).fresh, 0, 'and it has to be checked again');
 	status = 200;
-	assert.equal(await image(), 'image 4');
+	assert.equal(await image(), 'image 5');
+	assert.equal((await get('2/5/37/-25')).fresh, HOUR);
+	status = 0;
+	assert.equal((await get('2/5/37/-25', time + 1)).fresh, 0, 'checked recently, but before the last change of the map');
+	status = 200;
 
 	time += HOUR;
 	status = 404;
 	assert.equal(await image(), undefined);
 	assert.equal(await image(), undefined);
-	assert.equal(asked.length, 5, 'remembers that there is no image');
+	assert.equal(asked.length, 7, 'remembers that there is no image');
 
 	status = 200;
 	assert.equal((await get('2/5/37/-25', time)).image, undefined, 'checked at the time of the last change');
 	time += 1;
-	assert.equal((await get('2/5/37/-25', time)).image?.toString(), 'image 6', 'the map has changed since the last check');
-	assert.equal((await get('2/5/37/-25', time)).image?.toString(), 'image 6');
-	assert.equal(asked.length, 6);
+	assert.equal((await get('2/5/37/-25', time)).image?.toString(), 'image 8', 'the map has changed since the last check');
+	assert.equal((await get('2/5/37/-25', time)).image?.toString(), 'image 8');
+	assert.equal(asked.length, 8);
 });
 
 test('the images are as sharp as the screen, but not sharper than necessary', () => {
